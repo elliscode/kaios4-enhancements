@@ -1,7 +1,7 @@
+# KaiOS 4 keyboard debounce (TCL Flip 4 5G / T440W)
+
 > This repo is for KaiOS 4. If you have a KaiOS 3 device, please go to the
 > `kaios3-enhancements` repo.
-
-# KaiOS 4 keyboard debounce (TCL Flip 4 5G / T440W)
 
 Replaces the stock keyboard on the **TCL Flip 4 5G, model T440W** (KaiOS 4.0,
 Gecko 123, Android 14 base) with a patched build that adds a configurable
