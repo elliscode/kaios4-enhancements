@@ -378,12 +378,14 @@ build stops if a patched file comes out smaller than the stock one).
 | Star key (stock: favorite contacts) | `favkey.action.press` | System app |
 | Messages key (stock: Messages) | `smskey.action.press` | System app |
 
-**Launcher.** Served through `/data/local/webapps/vroot/launcher`, a link to a
-folder laid out like the stock one. `tools/launcher_link.sh patched` pushes
-`build/launcher/` to `/data/local/webapps/tclpatch/launcher` and points the link
-there; `tools/launcher_link.sh stock` points it back at `/system`. Both reboot.
-Don't install it with `kaios4-install-app.sh`: the signed, store-style copy
-didn't work as the home screen.
+**Launcher, Gallery, Video.** Each is served through
+`/data/local/webapps/vroot/<app>`, a link to a folder. `tools/app_link.sh <app>
+patched` pushes `build/<app>/` to `/data/local/webapps/tclpatch/<app>` and
+points the link there; `tools/app_link.sh <app> stock` points it back where it
+pointed before (saved on the phone the first time: `/system` for built-in
+apps, KaiStore's copy for Video). Both reboot (`NOREBOOT=1` skips that). Don't
+install them with `kaios4-install-app.sh`: the signed, store-style copy didn't
+work as the home screen.
 
 **System app.** Gecko loads it straight from
 `/system/b2g/webapps/system/application.zip` when b2g starts, so the patched
@@ -395,11 +397,50 @@ zip and that script; `off` / `on` turn it off and on at the next boot;
 `status` shows its log. The script skips the mount if the stock file changed
 (a system update).
 
-**Browser (also the System app):** as on KaiOS 3, `#` no longer opens the
-"Shortcut Keys" help pages (browser and pop-up windows; in a browser window it
-goes on to the page), the shortcut tips icon never shows, and its "Hide / Show
-shortcut tips" options menu item is gone. The shortcuts themselves (1/3 zoom,
-2 top, ...) still work.
+**Gallery and Video** (`tools/app_link.sh gallery|video patched`), the KaiOS 3
+repo's speed-ups, unchanged (every edit matches this phone's stock code once):
+
+- one storage walk per scan instead of two (each app gets its own patched copy
+  of the shared MediaDB as `js/mediadb.js`; Music and the rest keep the stock
+  one);
+- a rescan when you come back to the app only if the last one is more than
+  5 minutes old;
+- no fixed 1 s pauses while loading the list;
+- Gallery shows the rest of the list right after the first 12 thumbnails;
+- Video doesn't scan while the list loads, and the list no longer stops at
+  10 videos (stock passed the result of a function call instead of the
+  function).
+- Video: no KaiAds. The ad library is left out, so no "online suggestion" page
+  of ad categories, no banner in the list and no full-screen ad.
+
+Video is built from KaiStore's 3.2.16, the copy the phone runs
+(`/data/local/webapps/installed/video`, saved as
+`vendor/stock/video-installed/`), not the factory 3.0.15 in `/system`. Its
+KaiStore signature is left out. A KaiStore update to Video would reinstall it
+and point the link back at the store copy (ads and all). Both log startup
+timings to logcat as `GeckoDump` lines tagged `[gperf]` / `[vperf]`
+(`media/perf_log.js`).
+
+**Browser (also the System app):** as on KaiOS 3,
+
+- `#` no longer opens the "Shortcut Keys" help pages (browser and pop-up
+  windows; in a browser window it goes on to the page), the shortcut tips icon
+  never shows, and its "Hide / Show shortcut tips" options menu item is gone.
+  The shortcuts themselves (1/3 zoom, 2 top, ...) still work.
+- Top Sites grow by rows of 3 instead of a fixed 6 slots (up to 60). When
+  every slot is taken, the "Select a spot" picker offers a new row; Up/Down
+  move a row there.
+- No KaiStore apps row on the browser home page; the Top Sites grid scrolls.
+
+**Notices (System app):** the soft keys do nothing for 500 ms after the panel
+opens. The home screen's left soft key opens Notices, where the same key is
+"Clear" (right: "Clear all"), so a bouncing key cleared a notice at once.
+
+**Clock** (`tools/app_link.sh clock patched`): our own alarm and timer tone,
+Nuclear (`media/sounds/nuclear.ogg`, in the Clock package as
+`/sounds/nuclear.ogg`), at the end of the tone list. TCL's Clock has two
+lists (KaiOS tones ending at Woody, TCL's ending at Xylo) and shows one by its
+`ringtoneType` setting, so it's added to both.
 
 **Never restart b2g by hand** (`stop b2g; start b2g`): the screen stays blank
 until a full reboot, patched or not. Always `adb reboot`.
