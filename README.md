@@ -1,4 +1,5 @@
-This repo is for KaiOS 4. If you have a KaiOS 3 device, please go to the `kaios-debounced-keyboard` repo.
+> This repo is for KaiOS 4. If you have a KaiOS 3 device, please go to the
+> `kaios3-enhancements` repo.
 
 # KaiOS 4 keyboard debounce (TCL Flip 4 5G / T440W)
 
