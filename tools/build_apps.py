@@ -80,6 +80,29 @@ APPS = {
             ("js/homescreen_handler.js",
              'handleKeydown(e){if(this.isInHomescreenMainView()&&!e.defaultPrevented)switch(this.clearHoldkeyTimerHandle(),e.key){',
              'handleKeydown(e){if(this.isInHomescreenMainView()&&!e.defaultPrevented&&!(window.__tclHomeKey&&window.__tclHomeKey(e.key)))switch(this.clearHoldkeyTimerHandle(),e.key){'),
+            # --- Browser: no "#" help pages, no shortcut tips (as on KaiOS 3) ---
+            # "#" opened the "Shortcut Keys" help pages, in browser windows and
+            # in pop-up windows. Now it does nothing there (in a browser window
+            # it isn't marked handled, so it goes on to the page like any other
+            # key). The shortcuts themselves (1/3 zoom, 2 top, ...) still work.
+            ("js/browser_window_navigator.js",
+             'case"hash":this.app&&this.app.isBrowser()&&((t=Service.query("getTopMostUI"))&&"AppWindowManager"===t.name&&(i=!0,this.enterModalState(),Service.request("BrowserMenuManager:show","tips")));break;',
+             'case"hash":break;'),
+            ("js/popup_window.js",
+             'case"hash":var o=Service.query("getTopMostUI");o&&"AppWindowManager"===o.name&&(e=!0,Service.request("BrowserTips:show"));break;',
+             'case"hash":break;'),
+            # The tips icon (pointing at those pages) never shows. Stock asks for
+            # it in every new window; "Hide shortcut tips" was only a variable,
+            # forgotten at each restart.
+            ("js/browser_window_buttons.js",
+             's.prototype.showTips=function(e){(this.requestTipsShow=e)?',
+             's.prototype.showTips=function(e){(this.requestTipsShow=!1)?'),
+            # ...so its options menu item goes too. It was the last item, so
+            # "Select & copy" (spliced in before the last item) now comes just
+            # before Quit instead of after it.
+            ("js/browser_window_navigator.js",
+             ',{id:i?"showShortcutTips":"hideShortcutTips",callback:()=>{i=!i,this.app&&this.app.browserWindowButtons.showTips(!i)}}]',
+             ']'),
             # Up on the home screen (stock: Instant Settings).
             ("js/homescreen_handler.js",
              'case"ArrowUp":if(-1<Service.query("getTopMostWindow").manifestUrl.indexOf("mmitest")){dump("prevent from mmi ui, key:"+e.key);break}Service.request("InstantSettings:open");break;',
@@ -153,14 +176,21 @@ def build(app):
             with open(p, "w", encoding="utf-8") as f:
                 f.write(prepend_after_use_strict(src, code))
             touched.add(rel)
-        # Every edited file must still hold the whole stock file and more: a
-        # truncated bundle still passes node --check and leaves a blank screen.
+        # Every edited file must be exactly the stock file plus what the edits
+        # and prepends add or take away: a truncated bundle still passes
+        # node --check and leaves a blank screen.
         with zipfile.ZipFile(stock) as z:
             for rel in sorted(touched):
-                before = z.getinfo(rel).file_size
-                after = os.path.getsize(os.path.join(work, rel))
-                if after <= before:
-                    sys.exit(f"{rel}: {after} bytes after patching, stock has {before}")
+                stock_src = z.read(rel).decode("utf-8")
+                expect = len(stock_src)
+                expect += sum(len(n) - len(o) for r, o, n in cfg["edits"] if r == rel)
+                for r, script in cfg["prepend"]:
+                    if r == rel:
+                        code = open(os.path.join(ROOT, script), encoding="utf-8").read()
+                        expect += len(prepend_after_use_strict(stock_src, code)) - len(stock_src)
+                got = len(open(os.path.join(work, rel), encoding="utf-8").read())
+                if got != expect:
+                    sys.exit(f"{rel}: {got} characters after patching, expected {expect}")
         for rel in sorted(touched):
             if rel.endswith(".js") and shutil.which("node"):
                 subprocess.run(["node", "--check", os.path.join(work, rel)], check=True)

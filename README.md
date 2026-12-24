@@ -395,6 +395,12 @@ zip and that script; `off` / `on` turn it off and on at the next boot;
 `status` shows its log. The script skips the mount if the stock file changed
 (a system update).
 
+**Browser (also the System app):** as on KaiOS 3, `#` no longer opens the
+"Shortcut Keys" help pages (browser and pop-up windows; in a browser window it
+goes on to the page), the shortcut tips icon never shows, and its "Hide / Show
+shortcut tips" options menu item is gone. The shortcuts themselves (1/3 zoom,
+2 top, ...) still work.
+
 **Never restart b2g by hand** (`stop b2g; start b2g`): the screen stays blank
 until a full reboot, patched or not. Always `adb reboot`.
 
