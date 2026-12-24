@@ -4,20 +4,27 @@ This repo is for KaiOS 4. If you have a KaiOS 3 device, please go to the `kaios-
 
 Replaces the stock keyboard on the **TCL Flip 4 5G, model T440W** (KaiOS 4.0,
 Gecko 123, Android 14 base) with a patched build that adds a configurable
-**same-key debounce/cooldown**, a four-page emoji panel, and predictive-mode
-next-word rules. Nothing under `/system` is modified. The suggestion bar is pink
+**same-key debounce/cooldown**, a four-page emoji panel, predictive-mode
+next-word rules, voice typing on the Call key, and a tabbed settings page. Nothing under `/system` is modified. The suggestion bar is pink
 so it is easy to tell that the patched build is live.
 
-The feature set is the same as `kaios-debounced-keyboard` (Nokia 2780,
-KaiOS 3.1). The code is rebuilt on top of the KaiOS 4.0 stock keyboard, because
+The keyboard feature set is the same as `kaios-debounced-keyboard` (now
+`kaios3-enhancements`: Nokia 2780, BLU B300V, Iris Flip on KaiOS 3.1), caught
+up with it on 2026-12-23. The code is rebuilt on top of the KaiOS 4.0 stock keyboard, because
 the T440W ships a different stock keyboard and the 3.1 build cannot be
 installed on it as-is.
 
 ## What this repo contains
 
 - `app/` — patched keyboard source: the KaiOS 4.0 stock app plus
-  `js/debounce*.js`, `js/predict*.js`, `js/emoji_data.js`, `js/config.js` and
-  `config.html`.
+  `js/debounce*.js`, `js/predict*.js`, `js/voice_*.js`, `js/emoji_data.js`,
+  `js/config*.js`, `js/helpkey_config.js`, `js/cache_refresh.js`,
+  `js/device_info.js`, `sounds/silent.ogg` and `config.html`.
+- `vendor/stock/` (gitignored) — this phone's stock apps (Launcher, System,
+  Clock, Gallery, Video, Settings, Messages, …), for planning ports of the
+  KaiOS 3 repo's other-app patches. Copied from the eMMC backup's `system_a`
+  (`/system/b2g/webapps/`); every zip's SHA-256 matched the phone on
+  2026-12-23. `SHA256SUMS.txt` next to each.
 - `build/deploy/application.zip` — signed package (`META-INF/zigbert.rsa`,
   `manifest.mf`, `.sf`), with its update manifest `build/deploy/m` and
   `SHA256SUMS.txt`.
@@ -35,13 +42,32 @@ installed on it as-is.
 Only the keyboard changes are carried over from the 3.1 build. Everything else
 is the KaiOS 4.0 stock keyboard.
 
-**Added (unchanged from the 3.1 build):** `config.html`, `js/config.js`,
-`js/debounce.js`, `js/debounce_config.js`, `js/debounce_core.js`,
-`js/emoji_data.js`, `js/predict_config.js`, `js/predict_core.js`,
-`js/predict_rules.js`
+**Added (copied from the 3.1 repo's `app/`):** `config.html`,
+`js/config.js`, `js/config_tabs.js`, `js/cache_refresh.js`,
+`js/debounce_config.js`, `js/debounce_core.js`, `js/emoji_data.js`,
+`js/predict_config.js`, `js/predict_core.js`, `js/predict_rules.js`,
+`js/voice_config.js`, `js/voice_typing.js`, `sounds/silent.ogg`.
 
-**Modified:** `index.html` (script tags), `js/keypad_emoji.js` (stock file +
-appended emoji-panel block), manifests (version/origin).
+**Copied, then changed for this phone:**
+
+- `js/debounce.js`: also makes `#candidates-scrollable` transparent. 4.0's
+  stock CSS paints that strip (the one holding the suggested words) white, so
+  without this the pink only shows to the right of the words.
+- `js/keypad_emoji.js`: 4.0 has no `#symbols-content` wrapper and renamed
+  `isInSpellMode()` to `isSpellMode()`; different default shortcuts (below).
+- `js/helpkey_config.js` and `config.html`: a `homeKeys` flag that hides the
+  home screen arrow section; the "Load from URL" default points at this
+  repo's `profiles/predict.json` on GitHub (live once pushed).
+- `js/device_info.js`: this phone's file (the 3.1 repo keeps one per phone in
+  `devices/`). Every Keys-tab section needs a patched Launcher or System app,
+  which this phone doesn't have yet, so they are hidden. The Phone tab works
+  through stock settings that KaiOS 4 still uses (checked in the stock apps):
+  side menu `home.customization.sidemenu`, browser start page
+  `browser.homepage.url`, `message.sent-sound.enabled` and
+  `notification.ringtone`.
+- `index.html` (script tags, voice typing added), every language copy of the
+  manifest (`audio-capture` permission for voice typing; version/origin at
+  build).
 
 **Kept from 4.0 stock:** `keypad.js`, `keypad_t9.js`, `keypad_maps.js`,
 `keypad_symbols.js`, `keypad.json`, `imeconnect_sdk.js`, `keyboard.css`,
@@ -61,14 +87,20 @@ Compatibility checks against 4.0:
 ## Build
 
 ```sh
-./tools/build_deploy.sh            # -> build/deploy/application.zip + build/deploy/m
-node tools/test_predict.mjs
-node tools/test_emoji.mjs
-node tools/test_debounce_keys.mjs
+make test                          # every Node test
+make build                         # -> build/deploy/application.zip + build/deploy/m
 ```
 
-`build_deploy.sh` sets `b2g_features.origin` to `http://keyboard.localhost`
-(KaiOS 4 rejects the bare app name the 3.1 build used with `InvalidOrigin`).
+The build puts `profiles/predict.json` (the only copy of the built-in rules)
+into the packaged `js/predict_core.js`, and writes `files.json` (every file in
+the package) for the config page's **Refresh keyboard files** button.
+
+`build_deploy.sh` sets `b2g_features.origin` to `keyboard`, the bare app name.
+`kaios4-install-app.sh` derives the app's name from it, and
+`http://keyboard.localhost` there fails with `{"error":"Invalid app name"}`.
+(The WebSocket `installPackage` path wanted the full origin instead, and
+returned `InvalidOrigin` for the bare name, but that path can't replace the
+preloaded keyboard anyway.)
 The install is treated as an **update of the preloaded `keyboard` app**
 rather than a side-by-side `keyboard1`, and the apps service points the
 `keyboard` vroot at `/data/local/webapps/installed/keyboard` instead of the
@@ -205,14 +237,16 @@ Up to reach it).
 
 Shortcuts are edited on `config.html` under **Shortcuts**, one per line, and
 stored in localStorage `keyboard.shortcuts.v1`. Until custom ones are saved,
-the defaults are the two JScalated loader lines and the dev-server import
-without the endpoint:
+the defaults are the config page's address and a line that prints the user
+agent to the log (`adb logcat -d | grep -F "[ua]"`):
 
 ```
-javascript:document.createElement('script')
-javascript:document.write(name)
-javascript:import('http://127.0.0.1:8088/')
+http://keyboard.localhost/config.html
+javascript:console.log('[ua] ' + navigator.userAgent)
 ```
+
+A phone that saved its own list keeps it: **Reset to defaults**, then
+**Save**, to get these.
 
 Search covers the 1,805 emoji (Emoji 13.0, no skin-tone variants) that the
 phone's Noto Color Emoji font can draw. `app/js/emoji_data.js` is generated by
@@ -283,11 +317,10 @@ change it, all on `config.html` under **Prediction rules**:
 2. **Load from URL** via the dev server: run `python3 tools/serve.py` and
    `tools/reverse-all.sh` (`adb reverse tcp:8088 tcp:8088`), then press
    **Load** with `http://127.0.0.1:8088/profiles/predict.json`, and **Save**.
-3. **Load from URL** from the hosted copy:
-   `https://keyboard.elliscode.com/rules/predict.json`, edited at
-   `https://keyboard.elliscode.com/admin.html`. Press **Load**, then **Save**.
-   Any other URL works if it sends `Access-Control-Allow-Origin`, e.g. a raw
-   GitHub file or a gist.
+3. **Load from URL** from this repo's `profiles/predict.json` on GitHub (the
+   address the box starts with). Press **Load**, then **Save**. Any other URL
+   works if it sends `Access-Control-Allow-Origin`, e.g. a gist, or the
+   owner's hosted copy at `https://keyboard.elliscode.com/rules/predict.json`.
 
 **Load** uses `XMLHttpRequest` rather than `fetch()`, because on KaiOS
 `fetch()` GETs from an installed app to CloudFront have failed with
@@ -297,8 +330,73 @@ to the URL so the phone's HTTP cache is never used. Network errors are retried
 up to 3 times. The last URL used with **Load** is remembered (localStorage
 `keyboard.predict.url.v1`).
 
-Saved rules apply within about 1 s, with no reboot. The **Test a rule** box
-shows what a rule does to a sample list without typing.
+Saved rules apply within about 1 s, with no reboot.
+
+## Voice typing (Call key)
+
+Press **Call** in any text field: the keyboard records up to 60 s, the
+keyboard server has Gemini transcribe it, and the text is typed at the
+cursor. **Call** or **Select** stops, **Back** cancels. It needs a login
+once every 4 months on `config.html` → **Voice**. A page can opt a field out
+with `x-inputmode="no-voice"`. Same code as the 3.1 repo (its README has the
+details); the 4.0 Keypad has every hook it uses. The mic needs the
+`audio-capture` permission: if the popup says the microphone can't be used,
+the install kept the stock permissions.
+
+## Settings page tabs
+
+`config.html` shows one tab at a time: **Typing** (debounce, Refresh keyboard
+files), **Rules**, **Voice**, **Shortcuts**, **Keys** (empty on this phone
+for now) and **Phone** (side menu, browser start page, message sent sound,
+notification tone, startup carrier setup). `config.html#rules` (etc.) opens a
+given tab.
+
+**Startup carrier setup** turns off the "SIM-Based customization is in
+progress" screen that flashes up at every start. Why it appears every time
+(found 2026-12-23 from a boot log): the System app (`js/sim_config.js`) opens
+the stock Customization app at each start while `sim.base.customization.enabled`
+is true. It checks for the SIM before the SIM has registered, finds none, and
+(a TCL addition) runs anyway. With no SIM it falls back to `profiles/00000/`,
+which the Customization app doesn't ship, so the run fails
+(`notifyCompleted … resultCode=1`). Only a successful run saves
+`offlineApplied`, so the next start tries again. It has never applied anything
+on this phone (`offlineApplied` doesn't exist and
+`sim.base.customization.completed` is false), so turning it off loses nothing.
+
+## Home screen and phone keys (patched Launcher and System app)
+
+The Keys tab of the settings page sets these; each needs a patched stock app,
+built from `vendor/stock/` by `make apps` (`tools/build_apps.py`: exact-text
+edits that must each match once, plus a script from `media/` prepended; the
+build stops if a patched file comes out smaller than the stock one).
+
+| Key | Setting | Runs in |
+|---|---|---|
+| Home screen right soft key (stock: Contacts) | `homekey.action.softright` | Launcher, `media/tclhome_launcher.js` |
+| Home screen Down / Left / Right (stock: KaiWeather, side menu, Camera) | `homekey.action.{down,left,right}` | Launcher; "Open Instant settings" in the System app |
+| Home screen Up (stock: Instant settings) | `homekey.action.up` | System app, `media/tclkeys_system.js` |
+| Star key (stock: favorite contacts) | `favkey.action.press` | System app |
+| Messages key (stock: Messages) | `smskey.action.press` | System app |
+
+**Launcher.** Served through `/data/local/webapps/vroot/launcher`, a link to a
+folder laid out like the stock one. `tools/launcher_link.sh patched` pushes
+`build/launcher/` to `/data/local/webapps/tclpatch/launcher` and points the link
+there; `tools/launcher_link.sh stock` points it back at `/system`. Both reboot.
+Don't install it with `kaios4-install-app.sh`: the signed, store-style copy
+didn't work as the home screen.
+
+**System app.** Gecko loads it straight from
+`/system/b2g/webapps/system/application.zip` when b2g starts, so the patched
+copy is bind-mounted over that file at boot, before b2g starts:
+`/odm/etc/init/tclpatch.rc` (tcl-flip-4-root: `TCLPATCH=1 scripts/patch-odm.sh`,
+then a flash of `odm_a` + `vbmeta_a`) runs `/data/local/tclpatch/boot.sh`
+(`tools/tclpatch_boot.sh`). `tools/system_patch.sh install` pushes the patched
+zip and that script; `off` / `on` turn it off and on at the next boot;
+`status` shows its log. The script skips the mount if the stock file changed
+(a system update).
+
+**Never restart b2g by hand** (`stop b2g; start b2g`): the screen stays blank
+until a full reboot, patched or not. Always `adb reboot`.
 
 ## Rollback
 

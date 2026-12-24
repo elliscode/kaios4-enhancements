@@ -131,7 +131,7 @@
 
   function summary(rules) {
     var keys = Object.keys(rules);
-    return keys.length + (keys.length === 1 ? " rule: " : " rules: ") + keys.join(", ");
+    return keys.length + (keys.length === 1 ? " rule" : " rules");
   }
 
   // Accepts either a bare rules map or a full { enabled, rules } object.
@@ -152,7 +152,6 @@
   function prRender(vals) {
     prEnabled.checked = vals.enabled !== false;
     prJson.value = formatRules(vals.rules || {});
-    runTest();
   }
 
   function prLoad() {
@@ -246,36 +245,15 @@
       if (r.error) { setStatus(prStatus, "Loaded, but not usable: " + r.error, true); return; }
       prEnabled.checked = r.obj.enabled;
       prJson.value = formatRules(r.obj.rules);
-      runTest();
       setStatus(prStatus, "Loaded " + summary(r.obj.rules) + ". Not saved yet — press Save to apply.");
     }).catch(function (e) {
       if (e && e.http) { setStatus(prStatus, "Load failed: " + e.message, true); return; }
       var dev = /^https?:\/\/(127\.0\.0\.1|localhost)[:\/]/.test(url);
       setStatus(prStatus, "Load failed after " + attempt + " tries (network or CORS) for " + url + ": " + (e && e.message ? e.message : e) +
         (dev ? "\nThis is the Mac dev server: run tools/serve.py on the Mac and `adb reverse tcp:8088 tcp:8088` (phone plugged in)." : "") +
-        "\nThe normal source is https://keyboard.elliscode.com/rules/predict.json." +
+        "\nThe default is this repo's profiles/predict.json on GitHub: https://raw.githubusercontent.com/elliscode/kaios4-debounced-keyboard/main/profiles/predict.json." +
         "\nOther hosts must send Access-Control-Allow-Origin.", true);
     });
-  }
-
-  // Live test box: uses the textarea's rules when they're valid, else the saved ones.
-  function runTest() {
-    var out = document.getElementById("pr-test-out");
-    var digits = document.getElementById("pr-test-digits").value.trim();
-    var prev = document.getElementById("pr-test-prev").value.trim();
-    var list = document.getElementById("pr-test-list").value.split(",")
-      .map(function (s) { return s.trim(); }).filter(function (s) { return s.length; });
-    var r = parseRulesText(prJson.value);
-    var rules = r.obj ? r.obj.rules : window.PredictConfig.values.rules;
-    var src = r.obj ? "editor" : "saved (editor JSON is invalid)";
-    if (!digits) { out.textContent = "Enter digits."; return; }
-    if (!Object.prototype.hasOwnProperty.call(rules, digits)) {
-      out.textContent = "No rule for " + digits + " → TouchPal order kept:\n" + list.join(", ");
-      return;
-    }
-    var res = window.PredictCore.reorder(list, digits, prev || null, rules);
-    out.textContent = (res === list ? "Rule " + digits + " (prev " + (prev ? JSON.stringify(prev) : "^") + ") → already in this order:\n" : "→ ") +
-      res.join(", ") + "\n(rules from " + src + ")";
   }
 
   // ---------------------------------------------------------------- shortcuts
@@ -335,10 +313,6 @@
     on("pr-save", prSave);
     on("pr-defaults", prDefaults);
     on("pr-load", prFetch);
-    ["pr-test-digits", "pr-test-prev", "pr-test-list", "pr-json"].forEach(function (id) {
-      document.getElementById(id).addEventListener("input", runTest);
-    });
-    prEnabled.addEventListener("change", runTest);
     prRestoreUrl();
     prLoad();
     scStart();

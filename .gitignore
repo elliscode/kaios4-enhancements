@@ -2,3 +2,8 @@
 *.img
 build/deploy/
 build/.work-*
+# KaiOS stock apps (not ours; pulled from the phone or the eMMC backup)
+vendor/
+# patched copies of them (tools/build_apps.py)
+build/launcher/
+build/system/

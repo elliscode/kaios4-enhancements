@@ -4,11 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1">
   <title>Keyboard config</title>
+  <script defer src="js/config_tabs.js"></script>
   <script defer src="js/debounce_config.js"></script>
   <script defer src="js/predict_core.js"></script>
   <script defer src="js/predict_config.js"></script>
   <script defer src="js/keypad_emoji.js"></script>
   <script defer src="js/config.js"></script>
+  <script defer src="js/voice_typing.js"></script>
+  <script defer src="js/voice_config.js"></script>
+  <script defer src="js/cache_refresh.js"></script>
+  <!-- Quick dial key, home screen keys, side menu: system settings, via the same shared scripts as index.html -->
+  <script defer src="http://shared.localhost/js/utils/common/lazy_loader.js"></script>
+  <script defer src="http://shared.localhost/js/session/task_scheduler.js"></script>
+  <script defer src="http://shared.localhost/js/session/lib_session.js"></script>
+  <script defer src="http://shared.localhost/js/session/settings/settings_observer.js"></script>
+  <script defer src="js/device_info.js"></script>
+  <script defer src="js/helpkey_config.js"></script>
   <style>
     :root { color-scheme: dark; }
     html, body { margin: 0; padding: 0; background: #111; color: #eee;
@@ -24,6 +35,7 @@
     .row input[type=tel] { width: 78px; font-size: 16px; padding: 6px 4px;
       background: #222; color: #fff; border: 1px solid #555; border-radius: 4px; }
     .row input[type=checkbox] { width: 26px; height: 26px; }
+    .row select { min-width: 0; max-width: 60%; }
     .stack label { display: block; font-size: 14px; margin: 8px 0 3px; }
     .stack input[type=text], .stack input[type=tel], textarea {
       box-sizing: border-box; width: 100%; font-size: 15px; padding: 8px 6px;
@@ -32,15 +44,38 @@
     .buttons { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
     button { font-size: 15px; min-height: 42px; padding: 8px 12px; border-radius: 6px;
       border: 1px solid #666; background: #2a2a2a; color: #fff; }
-    button:focus, input:focus, textarea:focus { outline: 3px solid #d98aa8; outline-offset: 1px; }
+    .stack select { box-sizing: border-box; width: 100%; font-size: 15px; padding: 8px 6px;
+      background: #222; color: #fff; border: 1px solid #555; border-radius: 4px; }
+    button:focus, input:focus, textarea:focus, select:focus { outline: 3px solid #d98aa8; outline-offset: 1px; }
     .status { margin-top: 12px; font-size: 14px; color: #9f9; white-space: pre-wrap; }
     .status.error { color: #f88; }
-    #pr-test-out { margin-top: 8px; padding: 8px; background: #1b1b1b; border: 1px solid #333;
-      border-radius: 4px; font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+    /* Tabs: one section of the page at a time (js/config_tabs.js). */
+    nav.tabs { display: flex; flex-wrap: wrap; gap: 3px; margin: -4px -6px 4px; }
+    nav.tabs button { flex: 1 1 30%; min-height: 26px; padding: 2px 1px; font-size: 13px;
+      border-radius: 4px;
+      background: #1b1b1b; color: #aaa; border-color: #444; }
+    nav.tabs button.active { background: #3a2430; color: #fff; border-color: #d98aa8; }
+    .tab.hidden { display: none; }
+    .tab > h2:first-child, .tab > div:first-child > h2:first-child {
+      border-top: 0; padding-top: 0; margin-top: 8px; }
+    #pr-edit-toggle { margin-top: 14px; }
+    /* A plain button + div instead of <details>: KaiOS 4 showed the contents
+       of a closed <details> here, with no way to fold it. */
+    #pr-edit[hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <h1>Keyboard debounce</h1>
+  <nav class="tabs">
+    <button type="button" data-tab="typing">Typing</button>
+    <button type="button" data-tab="rules">Rules</button>
+    <button type="button" data-tab="voice">Voice</button>
+    <button type="button" data-tab="shortcuts">Shortcuts</button>
+    <button type="button" data-tab="keys">Keys</button>
+    <button type="button" data-tab="phone">Phone</button>
+  </nav>
+
+  <section id="tab-typing" class="tab">
+  <h2>Keyboard debounce</h2>
   <p class="hint">Saved in the keyboard app's local storage. Applies within ~1 second and survives reboot.</p>
 
   <div class="row"><label for="enabled">Enabled</label>
@@ -77,6 +112,41 @@
   </div>
   <div id="status" class="status">Loading…</div>
 
+  <h2>Keyboard files</h2>
+  <p class="hint">After a deploy, the keyboard can keep running old files from the
+    phone's cache. This downloads every file again; then reboot.</p>
+  <div class="buttons">
+    <button id="cr-refresh" type="button">Refresh keyboard files</button>
+  </div>
+  <div id="cr-status" class="status"></div>
+  </section>
+
+  <section id="tab-voice" class="tab">
+  <h2>Voice typing</h2>
+  <p class="hint">Press Call in any text field to record up to 60 s; the text is typed
+    where the cursor is. Call or Select stops, Back cancels. Needs a login (a code by
+    text message); it lasts 4 months.</p>
+  <div id="vt-state" class="status">Loading…</div>
+  <div class="stack">
+    <label for="vt-phone">Phone number (10 digits)</label>
+    <input id="vt-phone" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+  </div>
+  <div class="buttons">
+    <button id="vt-send" type="button">Text me a code</button>
+  </div>
+  <div class="stack">
+    <label for="vt-code">Code</label>
+    <input id="vt-code" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+  </div>
+  <div class="buttons">
+    <button id="vt-login" type="button">Log in</button>
+    <button id="vt-check" type="button">Check</button>
+    <button id="vt-logout" type="button">Log out</button>
+  </div>
+  <div id="vt-status" class="status"></div>
+  </section>
+
+  <section id="tab-shortcuts" class="tab">
   <h2>Shortcuts</h2>
   <p class="hint">The 4th emoji page (star key, left soft key, right soft key x3).
     One shortcut per line, up to 12: key 1 inserts line 1, … 9, then *, 0, #.
@@ -90,7 +160,253 @@
     <button id="sc-defaults" type="button">Reset to defaults</button>
   </div>
   <div id="sc-status" class="status"></div>
+  </section>
 
+  <section id="tab-keys" class="tab">
+  <div id="hk-section">
+  <h2>Quick dial key</h2>
+  <p class="hint">The key on the side of the phone. Needs the patched home screen
+    (Launcher, <code>/pN</code>; BLU: <code>/bpN</code>). Saved in the phone's system settings; applies on the
+    next press. Default = what the phone does without the patch.</p>
+  <div class="stack">
+    <label for="hk-single">1 press (lid open only; runs 0.6 s after the press)</label>
+    <select id="hk-single"></select>
+    <div><label for="hk-single-url">App manifest URL or web page</label>
+      <input id="hk-single-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <label for="hk-double">2 presses</label>
+    <select id="hk-double"></select>
+    <div><label for="hk-double-url">App manifest URL or web page</label>
+      <input id="hk-double-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <label for="hk-triple">3 presses (stock: "Quick Dial Disabled")</label>
+    <select id="hk-triple"></select>
+    <div><label for="hk-triple-url">App manifest URL or web page</label>
+      <input id="hk-triple-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <label for="hk-long">Long press (hold 3 s)</label>
+    <select id="hk-long"></select>
+    <div><label for="hk-long-url">App manifest URL or web page</label>
+      <input id="hk-long-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <p class="hint" id="hk-sos"></p>
+  <div class="buttons">
+    <button id="hk-save" type="button">Save</button>
+    <button id="hk-reload" type="button">Reload</button>
+    <button id="hk-defaults" type="button">All default</button>
+  </div>
+  <div id="hk-status" class="status">Loading…</div>
+  </div>
+
+  <div id="ak-section">
+  <h2>Home screen keys</h2>
+  <p class="hint" id="ak-hint">What the arrow keys do on the home screen. Needs the patched home
+    screen (Launcher, <code>/pN</code>; BLU: <code>/bpN</code>; Iris: <code>/ipN</code>). "Open quick settings", and stopping the stock
+    arrow from opening it, also need the patched System app (<code>/sN</code>; BLU: <code>/bsN</code>; Iris: <code>/isN</code>). Applies on the
+    next press.</p>
+  <div class="stack">
+    <label for="ak-up" id="ak-up-label">Up</label>
+    <select id="ak-up"></select>
+    <div><label for="ak-up-url">App manifest URL or web page</label>
+      <input id="ak-up-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <label for="ak-down" id="ak-down-label">Down</label>
+    <select id="ak-down"></select>
+    <div><label for="ak-down-url">App manifest URL or web page</label>
+      <input id="ak-down-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <label for="ak-left" id="ak-left-label">Left</label>
+    <select id="ak-left"></select>
+    <div><label for="ak-left-url">App manifest URL or web page</label>
+      <input id="ak-left-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <label for="ak-right" id="ak-right-label">Right</label>
+    <select id="ak-right"></select>
+    <div><label for="ak-right-url">App manifest URL or web page</label>
+      <input id="ak-right-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="buttons">
+    <button id="ak-save" type="button">Save</button>
+    <button id="ak-reload" type="button">Reload</button>
+    <button id="ak-defaults" type="button">All default</button>
+  </div>
+  <div id="ak-status" class="status">Loading…</div>
+  </div>
+
+  <div id="fk-section">
+  <h2 id="fk-title">Heart key</h2>
+  <p class="hint" id="fk-hint">The key with the contact and the heart. It works everywhere, not only on
+    the home screen. Needs the patched System app (<code>/isN</code>). Applies on the next
+    press. Default = favorite contacts. During a call it does nothing, as before.</p>
+  <div class="stack">
+    <label for="fk-press" id="fk-press-label">Heart key</label>
+    <select id="fk-press"></select>
+    <div><label for="fk-press-url">App manifest URL or web page</label>
+      <input id="fk-press-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="buttons">
+    <button id="fk-save" type="button">Save</button>
+    <button id="fk-reload" type="button">Reload</button>
+    <button id="fk-defaults" type="button">Default</button>
+  </div>
+  <div id="fk-status" class="status">Loading…</div>
+  </div>
+
+  <div id="mk-section">
+  <h2>Messages key</h2>
+  <p class="hint">The key with the envelope. It works everywhere, not only on the home
+    screen. Needs the patched System app. Applies on the next press. Default = open
+    Messages. During a call it does nothing, as before.</p>
+  <div class="stack">
+    <label for="mk-press">Messages key</label>
+    <select id="mk-press"></select>
+    <div><label for="mk-press-url">App manifest URL or web page</label>
+      <input id="mk-press-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="buttons">
+    <button id="mk-save" type="button">Save</button>
+    <button id="mk-reload" type="button">Reload</button>
+    <button id="mk-defaults" type="button">Default</button>
+  </div>
+  <div id="mk-status" class="status">Loading…</div>
+  </div>
+
+  <div id="sr-section">
+  <h2>Home screen right soft key</h2>
+  <p class="hint">The right key under the screen, on the home screen. Needs the patched
+    home screen (Launcher). Default = Contacts. Its label changes to the app's name right
+    away; the key itself on the next press.</p>
+  <div class="stack">
+    <label for="sr-softright">Right soft key</label>
+    <select id="sr-softright"></select>
+    <div><label for="sr-softright-url">App manifest URL or web page</label>
+      <input id="sr-softright-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="buttons">
+    <button id="sr-save" type="button">Save</button>
+    <button id="sr-reload" type="button">Reload</button>
+    <button id="sr-defaults" type="button">Default</button>
+  </div>
+  <div id="sr-status" class="status">Loading…</div>
+  </div>
+
+  <div id="ok-section">
+  <h2>Hold OK</h2>
+  <p class="hint">What holding OK for 1.5 s does on the home screen. Needs the patched
+    home screen (Launcher, <code>/ipN</code>), which takes the phone's own assistant
+    off this key. Applies on the next press. Default = nothing.</p>
+  <div class="stack">
+    <label for="ok-ok">Hold OK</label>
+    <select id="ok-ok"></select>
+    <div><label for="ok-ok-url">App manifest URL or web page</label>
+      <input id="ok-ok-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="buttons">
+    <button id="ok-save" type="button">Save</button>
+    <button id="ok-reload" type="button">Reload</button>
+    <button id="ok-defaults" type="button">Default</button>
+  </div>
+  <div id="ok-status" class="status">Loading…</div>
+  </div>
+
+  <div id="xl-section">
+  <h2>Outside screen light</h2>
+  <p class="hint">The outside screen turns white as a light (no flashlight on this
+    phone): one side key press with the lid closed, or any key set to "Outside screen
+    light on/off" above. It turns on only with the lid closed. Needs the patched System
+    app (<code>/bsN</code>). Applies the next time it turns on. With Never, a press in a
+    pocket can leave it on until the battery runs down.</p>
+  <div class="stack">
+    <label for="xl-timeout">Turns off after</label>
+    <select id="xl-timeout"></select>
+  </div>
+  <div class="buttons">
+    <button id="xl-save" type="button">Save</button>
+    <button id="xl-reload" type="button">Reload</button>
+  </div>
+  <div id="xl-status" class="status">Loading…</div>
+  </div>
+  </section>
+
+  <section id="tab-phone" class="tab">
+  <h2>Side menu</h2>
+  <p class="hint">The five apps in the home screen's side menu, top to bottom. Always
+    five, each one different. Applies after a reboot. <span id="sm-hint"></span></p>
+  <div class="stack">
+    <label for="sm-1">Slot 1</label>
+    <select id="sm-1"></select>
+    <label for="sm-2">Slot 2</label>
+    <select id="sm-2"></select>
+    <label for="sm-3">Slot 3</label>
+    <select id="sm-3"></select>
+    <label for="sm-4">Slot 4</label>
+    <select id="sm-4"></select>
+    <label for="sm-5">Slot 5</label>
+    <select id="sm-5"></select>
+  </div>
+  <div class="buttons">
+    <button id="sm-save" type="button">Save</button>
+    <button id="sm-reload" type="button">Reload</button>
+    <button id="sm-defaults" type="button">Stock list</button>
+  </div>
+  <div id="sm-status" class="status">Loading…</div>
+
+  <h2>Browser start page</h2>
+  <p class="hint">What the browser opens with. "Pinned sites" is its own page of
+    top sites. Applies after a reboot.</p>
+  <div class="stack">
+    <label for="bh-page">Start page</label>
+    <select id="bh-page"></select>
+    <div><label for="bh-page-url">Web page address</label>
+      <input id="bh-page-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="buttons">
+    <button id="bh-save" type="button">Save</button>
+    <button id="bh-reload" type="button">Reload</button>
+  </div>
+  <div id="bh-status" class="status">Loading…</div>
+
+  <h2>Message sent sound</h2>
+  <p class="hint">The whistle Messages plays after a text is sent. Applies right
+    away, no reboot.</p>
+  <div class="row"><label for="ms-sound">Play sound</label>
+    <select id="ms-sound"></select></div>
+  <div class="buttons">
+    <button id="ms-save" type="button">Save</button>
+    <button id="ms-reload" type="button">Reload</button>
+  </div>
+  <div id="ms-status" class="status">Loading…</div>
+
+  <h2>Notification tone</h2>
+  <p class="hint">Settings' "None" comes back as the default tone after every
+    reboot. "Make silent" sets a silent tone instead, which stays. Covers texts
+    and other notifications; vibration is unchanged. To undo, pick a tone in
+    Settings.</p>
+  <div id="nt-now" class="hint"></div>
+  <div class="buttons">
+    <button id="nt-silent" type="button">Make silent</button>
+    <button id="nt-reload" type="button">Reload</button>
+  </div>
+  <div id="nt-status" class="status">Loading…</div>
+
+  <div id="cs-section">
+  <h2>Startup carrier setup</h2>
+  <p class="hint">At every start the phone opens "SIM-Based customization is in
+    progress" for a moment. It looks for the SIM before the SIM is ready, finds
+    none, tries a default carrier profile the phone doesn't have, fails, and so
+    tries again at the next start; it never applies anything. Off = the phone
+    doesn't open it (the stock setting <code>sim.base.customization.enabled</code>).
+    Applies at the next start.</p>
+  <div class="stack">
+    <label for="cs-enabled">At startup</label>
+    <select id="cs-enabled">
+      <option value="on">Run carrier setup (stock)</option>
+      <option value="off">Don't run it</option>
+    </select>
+  </div>
+  <div class="buttons">
+    <button id="cs-save" type="button">Save</button>
+    <button id="cs-reload" type="button">Reload</button>
+  </div>
+  <div id="cs-status" class="status">Loading…</div>
+  </div>
+  </section>
+
+  <section id="tab-rules" class="tab">
   <h2>Prediction rules</h2>
   <p class="hint">Predictive (T9) mode only. Reorders TouchPal's word list for a digit
     sequence, e.g. 4 → "I". Saved rules apply within ~1 second.</p>
@@ -99,35 +415,30 @@
     <input id="pr-enabled" type="checkbox"></div>
 
   <div class="stack">
-    <label for="pr-json">Rules JSON (digits → rule)</label>
-    <textarea id="pr-json" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-  </div>
-  <div class="buttons">
-    <button id="pr-validate" type="button">Validate</button>
-    <button id="pr-save" type="button">Save</button>
-    <button id="pr-defaults" type="button">Reset to defaults</button>
-  </div>
-
-  <h3>Load from URL</h3>
-  <div class="stack">
-    <label for="pr-url">URL (must send CORS headers)</label>
+    <label for="pr-url">Load from URL (must send CORS headers)</label>
     <input id="pr-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"
-      value="https://keyboard.elliscode.com/rules/predict.json">
+      value="https://raw.githubusercontent.com/elliscode/kaios4-debounced-keyboard/main/profiles/predict.json">
   </div>
   <div class="buttons">
     <button id="pr-load" type="button">Load</button>
+    <button id="pr-save" type="button">Save</button>
+    <button id="pr-defaults" type="button">Reset to defaults</button>
   </div>
   <div id="pr-status" class="status"></div>
 
-  <h3>Test a rule</h3>
-  <div class="stack">
-    <label for="pr-test-digits">Digits</label>
-    <input id="pr-test-digits" type="tel" inputmode="numeric" pattern="[0-9]*" value="4663">
-    <label for="pr-test-prev">Previous words, e.g. had to (blank = none / start)</label>
-    <input id="pr-test-prev" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" value="headed">
-    <label for="pr-test-list">TouchPal list (comma-separated)</label>
-    <input id="pr-test-list" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" value="good, home, gone, hood">
+  <div class="buttons">
+    <button id="pr-edit-toggle" type="button" aria-expanded="false" aria-controls="pr-edit">Edit JSON ▸</button>
   </div>
-  <div id="pr-test-out">…</div>
+  <div id="pr-edit" hidden>
+    <div class="stack">
+      <label for="pr-json">Rules JSON (digits → rule). Save saves what is here.</label>
+      <textarea id="pr-json" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    </div>
+    <div class="buttons">
+      <button id="pr-validate" type="button">Validate</button>
+    </div>
+  </div>
+
+  </section>
 </body>
 </html>

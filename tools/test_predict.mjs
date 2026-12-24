@@ -1,7 +1,6 @@
 // test_predict.mjs — plain-Node tests for app/js/predict_core.js.
 // Run: node tools/test_predict.mjs
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
@@ -9,8 +8,39 @@ import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const Core = require(join(ROOT, "app/js/predict_core.js"));
-const { reorder, validate, prevWordFromText, prevWordsFromText, compile, DEFAULTS } = Core;
-const R = DEFAULTS.rules;
+const { reorder, validate, prevWordFromText, prevWordsFromText, compile, DEFAULTS,
+  committedTextBefore, mergeLastCommit } = Core;
+// Fixed rule set for the reorder tests (the original built-in defaults), so
+// changing DEFAULTS doesn't change what these tests check.
+const R = {
+  "4":    { "first": "I" },
+  "463":  { "first": "god" },
+  "9255": { "first": "y'all" },
+  "43": {
+    "he": ["said", "when", "because", "then", "think", "hope", "until", "and", "but"],
+    "if": ["even", "as", "see", "what", "only", "check", "ask", "wonder", "matter"]
+  },
+  "46": {
+    "I'm": ["^", "and", "but", "because", "think", "guess", "hope", "now"],
+    "go":  ["to", "let's", "lets", "can", "will", "should", "gotta", "wanna", "must", "i'll", "could"],
+    "in":  ["come", "get", "is", "was", "be", "log", "sign", "check", "live", "put", "plug", "all", "back"]
+  },
+  "4663": {
+    "home": ["headed", "heading", "head", "going", "went", "back", "at", "get", "got", "getting", "come", "came", "coming", "walking", "walked", "driving", "drove", "way"],
+    "good": ["very", "so", "pretty", "a", "looks", "feel", "feels", "is", "too"]
+  },
+  "66": {
+    "no": ["^", "oh", "say", "said", "says", "there's", "theres", "have", "had", "has", "got", "with", "means", "yes", "or", "absolutely", "definitely", "almost", "no"],
+    "on": ["come", "hold", "turn", "turned", "put", "going", "based", "depends", "rely", "count", "log", "logged", "sign", "keep", "go", "goes", "went", "right", "click", "tap", "sit", "work", "working", "focus", "agree", "comment", "catch", "move", "moving", "carry", "and", "so", "early", "later", "out", "back", "it's", "its", "still"]
+  },
+  "363": {
+    "D&D": ["play", "playing", "played", "plays", "our", "run", "running", "ran", "dm", "dming", "love", "about", "weekly", "some", "more", "tonight's"]
+  },
+  "64448": {
+    "might": ["i", "you", "we", "they", "he", "she", "it", "that", "this", "which", "who", "there", "and"],
+    "night": ["last", "good", "every", "all", "one", "the", "a", "at", "late", "tomorrow", "date", "movie", "game", "friday", "saturday", "sunday", "monday", "tuesday", "wednesday", "thursday"]
+  }
+};
 
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -31,7 +61,7 @@ test("4663 prev the, already in rule order -> same array", () => {
   assert.equal(ro(list, "4663", "the"), list);
 });
 test("463 -> god", () => assert.deepEqual(ro(["hoe", "god", "ice"], "463", null), ["god", "hoe", "ice"]));
-test("9292 -> wawa inserted", () => assert.deepEqual(ro(["wax", "yaw"], "9292", "a"), ["wawa", "wax", "yaw"]));
+test("9255 -> y'all inserted", () => assert.deepEqual(ro(["walk", "wall"], "9255", "a"), ["y'all", "walk", "wall"]));
 test("46 no prev (^) -> I'm inserted, then rule order", () => assert.deepEqual(ro(["in", "go", "im"], "46", null), ["I'm", "go", "in", "im"]));
 test("46 no prev (^) -> I'm moved, TouchPal i'm deduped", () => assert.deepEqual(ro(["in", "i'm", "go"], "46", "^"), ["I'm", "go", "in"]));
 test("46 prev to -> go", () => assert.deepEqual(ro(["in", "go", "im"], "46", "to"), ["go", "I'm", "in", "im"]));
@@ -49,7 +79,7 @@ test("64448 prev last -> night", () => assert.deepEqual(ro(["might", "night"], "
 test("no rule -> same array", () => { const l = ["in", "go"]; assert.equal(ro(l, "4466", "x"), l); assert.deepEqual(l, ["in", "go"]); });
 test("input is never mutated", () => { const l = ["g", "h", "i"]; ro(l, "4", null); assert.deepEqual(l, ["g", "h", "i"]); });
 test("idempotent (arrow keys re-run it)", () => {
-  for (const [list, d, p] of [[["g", "h", "i", "I"], "4", null], [["good", "home"], "4663", "headed"], [["wax"], "9292", null], [["end"], "363", "play"], [["in", "go"], "46", null]]) {
+  for (const [list, d, p] of [[["g", "h", "i", "I"], "4", null], [["good", "home"], "4663", "headed"], [["walk"], "9255", null], [["end"], "363", "play"], [["in", "go"], "46", null]]) {
     const once = ro(list, d, p);
     const twice = ro(once, d, p);
     assert.deepEqual(twice, once, d);
@@ -185,10 +215,9 @@ test("prevWordsFromText", () => {
 
 // --- validate --------------------------------------------------------------
 test("defaults are valid", () => assert.equal(validate(DEFAULTS), null));
-test("profiles/predict.json matches the built-in defaults", () => {
-  const file = JSON.parse(readFileSync(join(ROOT, "profiles/predict.json"), "utf8"));
-  assert.equal(validate(file), null);
-  assert.deepEqual(file, DEFAULTS);
+test("defaults come from profiles/predict.json", () => {
+  assert.ok(Object.keys(DEFAULTS.rules).length > 0, "no default rules: profiles/predict.json didn't load");
+  assert.deepEqual(DEFAULTS, require(join(ROOT, "profiles/predict.json")));
 });
 test("validate rejects bad input with a message", () => {
   const bad = [
@@ -211,6 +240,37 @@ test("validate rejects bad input with a message", () => {
   assert.equal(validate({ rules: { "733": { pee: ["had to"] } } }), null);
   assert.match(validate({ rules: { "733": { pee: ["a b c d"] } } }), /at most 3 words/);
   assert.match(validate({ rules: { "733": { pee: ["^ had"] } } }), /on its own/);
+});
+
+// The text before the cursor is updated asynchronously (race-condition fix).
+test("committedTextBefore strips the word being composed", () => {
+  assert.equal(committedTextBefore("Then tell th", "th"), "Then tell ");
+  assert.equal(committedTextBefore("Then tell Th", "th"), "Then tell ");
+  assert.equal(committedTextBefore("Then tell t", "th"), "Then tell ");   // part of it so far
+  assert.equal(committedTextBefore("Then ", "th"), "Then ");             // stale: none yet
+  assert.equal(committedTextBefore("Then tell to", "tie"), "Then tell ");  // an older composition (seen on the BLU)
+  assert.equal(committedTextBefore("abc", ""), "abc");
+  assert.equal(committedTextBefore("abc", null), "abc");
+  assert.deepEqual(prevWordsFromText(committedTextBefore("Then tell th", "th")), ["tell", "Then"]);
+});
+test("mergeLastCommit fills in a word the text doesn't have yet", () => {
+  assert.deepEqual(mergeLastCommit(["Then"], "tell", "Then "), ["tell", "Then"]);
+  const fresh = ["tell", "Then"];
+  assert.equal(mergeLastCommit(fresh, "tell", "Then tell "), fresh);
+  const capital = ["Tell"];
+  assert.equal(mergeLastCommit(capital, "tell", "Tell "), capital);      // case doesn't matter
+  const after = [];
+  assert.equal(mergeLastCommit(after, "tell", "Done. "), after);         // boundary: no merge
+  assert.equal(mergeLastCommit(after, "tell", "Done.\n"), after);
+  assert.deepEqual(mergeLastCommit(["c", "b", "a"], "d", "a b c "), ["d", "c", "b"]);   // capped at 3
+  assert.equal(mergeLastCommit(fresh, null, ""), fresh);
+});
+test("stale text + last commit -> the rule applies (Then tell them)", () => {
+  const R8436 = { "8436": { then: ["and"], them: ["tell"] } };
+  const staleWords = prevWordsFromText(committedTextBefore("Then ", ""));
+  assert.equal(reorder(["them", "then"], "8436", staleWords, R8436)[0], "then");   // the bug
+  const merged = mergeLastCommit(staleWords, "tell", "Then ");
+  assert.equal(reorder(["then", "them"], "8436", merged, R8436)[0], "them");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

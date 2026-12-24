@@ -75,7 +75,6 @@ ok("Emoji 14 not included: no 🫠", !EMOJI_DATA.some((d) => d[0] === "🫠"));
 const S = EmojiPanel.Shortcuts;
 const mem = (init) => { const m = new Map(init); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
 eq("defaults when nothing saved", S.load(mem()), S.DEFAULTS);
-ok("defaults are the JScalated lines + import", S.DEFAULTS.length === 3 && S.DEFAULTS[2] === "javascript:import('http://127.0.0.1:8088/')");
 eq("defaults when saved value is junk", S.load(mem([[S.KEY, "{oops"]])), S.DEFAULTS);
 eq("defaults when saved value isn't a string list", S.load(mem([[S.KEY, "[1,2]"]])), S.DEFAULTS);
 eq("an empty saved list stays empty", S.load(mem([[S.KEY, "[]"]])), []);

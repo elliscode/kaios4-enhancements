@@ -18,7 +18,6 @@
 (function (w) {
   "use strict";
 
-
   var RECENT_MAX = 12;
   var RECENT_ROW = 6;          // slots in the row above the grid (CSS: 100%/6)
   var MULTITAP_MS = 1000;
@@ -106,14 +105,14 @@
   }
 
   // Shortcuts: a JSON array of strings in localStorage. Missing or invalid =
-  // the defaults (the JScalated loader lines and the dev-server import).
+  // the defaults (the config page and the user agent). KaiOS 4 (TCL Flip 4 5G)
+  // installs over adb, so the KaiOS 3 JScalated/dev-server lines aren't here.
   var Shortcuts = {
     KEY: "keyboard.shortcuts.v1",
     MAX: 12,
     DEFAULTS: [
-      "javascript:document.createElement('script')",
-      "javascript:document.write(name)",
-      "javascript:import('http://127.0.0.1:8088/')",
+      "http://keyboard.localhost/config.html",
+      "javascript:console.log('[ua] ' + navigator.userAgent)",
     ],
     // One shortcut per line; blank lines are dropped, text is kept as typed.
     parse: function (text) {
@@ -469,6 +468,7 @@
     origToggle.call(this);
     this._renderSearchBar();
   };
+
   var origSetActive = Symbols.prototype.setActive;
   Symbols.prototype.setActive = function (t, e) {
     if (!t) resetSearch(this);

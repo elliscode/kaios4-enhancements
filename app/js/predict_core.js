@@ -27,38 +27,15 @@
 (function (root) {
   "use strict";
 
-  var DEFAULTS = {
-    enabled: true,
-    rules: {
-      "4":    { "first": "I" },
-      "463":  { "first": "god" },
-      "9292": { "first": "wawa" },
-      "43": {
-        "he": ["said", "when", "because", "then", "think", "hope", "until", "and", "but"],
-        "if": ["even", "as", "see", "what", "only", "check", "ask", "wonder", "matter"]
-      },
-      "46": {
-        "I'm": ["^", "and", "but", "because", "think", "guess", "hope", "now"],
-        "go":  ["to", "let's", "lets", "can", "will", "should", "gotta", "wanna", "must", "i'll", "could"],
-        "in":  ["come", "get", "is", "was", "be", "log", "sign", "check", "live", "put", "plug", "all", "back"]
-      },
-      "4663": {
-        "home": ["headed", "heading", "head", "going", "went", "back", "at", "get", "got", "getting", "come", "came", "coming", "walking", "walked", "driving", "drove", "way"],
-        "good": ["very", "so", "pretty", "a", "looks", "feel", "feels", "is", "too"]
-      },
-      "66": {
-        "no": ["^", "oh", "say", "said", "says", "there's", "theres", "have", "had", "has", "got", "with", "means", "yes", "or", "absolutely", "definitely", "almost", "no"],
-        "on": ["come", "hold", "turn", "turned", "put", "going", "based", "depends", "rely", "count", "log", "logged", "sign", "keep", "go", "goes", "went", "right", "click", "tap", "sit", "work", "working", "focus", "agree", "comment", "catch", "move", "moving", "carry", "and", "so", "early", "later", "out", "back", "it's", "its", "still"]
-      },
-      "363": {
-        "D&D": ["play", "playing", "played", "plays", "our", "run", "running", "ran", "dm", "dming", "love", "about", "weekly", "some", "more", "tonight's"]
-      },
-      "64448": {
-        "might": ["i", "you", "we", "they", "he", "she", "it", "that", "this", "which", "who", "there", "and"],
-        "night": ["last", "good", "every", "all", "one", "the", "a", "at", "late", "tomorrow", "date", "movie", "game", "friday", "saturday", "sunday", "monday", "tuesday", "wednesday", "thursday"]
-      }
-    }
-  };
+  // Built-in defaults. The only copy is profiles/predict.json: make build
+  // (tools/build_deploy.sh) puts that file's JSON in place of the null on the
+  // next line in the packaged copy of this file. In Node (tests) the file is
+  // read directly. If neither happened, there are no default rules.
+  var DEFAULTS = /*@predict-defaults@*/ null;
+  if (!DEFAULTS && typeof module !== "undefined" && module.exports && typeof require === "function") {
+    try { DEFAULTS = require("../../profiles/predict.json"); } catch (e) {}
+  }
+  if (!DEFAULTS) DEFAULTS = { enabled: true, rules: {} };
 
   var NONE = "^";
   var hasOwn = Object.prototype.hasOwnProperty;
@@ -105,6 +82,37 @@
       after = words[i].start;
     }
     return out;
+  }
+
+  /**
+   * The committed text before the cursor, without the word being composed.
+   * The keyboard's text-before-cursor copy is updated asynchronously, so while
+   * composing it may hold the composition ("Then tell Th" for "th"), an older
+   * one from a previous key (in T9 that can be a different word: "Then tell to"
+   * seen on a phone), or none yet ("Then tell "). Committed text ends with a
+   * space or punctuation before a composition, so while composing any word at
+   * the very end is the composition and is removed. No composition (null /
+   * "") -> text unchanged.
+   */
+  function committedTextBefore(text, composing) {
+    if (typeof text !== "string") return "";
+    if (!composing) return text;
+    return text.replace(/[A-Za-zÀ-ɏ'0-9]+$/, "");
+  }
+
+  /**
+   * Backup for a stale text copy: `words` (from the text, most recent first)
+   * get `lastWord` (the word just committed) in front, unless they already
+   * start with it or the text ends at a sentence boundary (. ! ? or newline,
+   * then only spaces). Capped at 3. Returns `words` itself when unchanged.
+   */
+  function mergeLastCommit(words, lastWord, textTail) {
+    words = words || [];
+    if (!lastWord) return words;
+    var lw = String(lastWord).toLowerCase();
+    if (words.length && String(words[0]).toLowerCase() === lw) return words;
+    if (/[.!?\n][ \t\u00a0]*$/.test(textTail || "")) return words;
+    return [lw].concat(words).slice(0, 3);
   }
 
   /** The single word before the cursor, or null ("^"). See prevWordsFromText. */
@@ -320,6 +328,8 @@
     compile: compile,
     prevWordFromText: prevWordFromText,
     prevWordsFromText: prevWordsFromText,
+    committedTextBefore: committedTextBefore,
+    mergeLastCommit: mergeLastCommit,
     prevKey: prevKey,
     phraseKey: phraseKey,
   };

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# build_deploy.sh — build the packages that replace the stock keyboard entry
-# through the apps service (no root).
+# build_deploy.sh — build the package that replaces the stock keyboard entry
+# through the apps service (installed with kaios4-install-app.sh, as root).
 #
 # The trick: the apps service derives an install's name from
 # b2g_features.origin when present (apps_registry::get_unique_name). Setting
@@ -24,16 +24,60 @@ BASE_URL="${BASE_URL:-http://127.0.0.1:8088}"
 
 # KaiOS 4 validates the declared origin against the app's real origin URL; the
 # 3.1 build used the bare app name here, which 4.0 rejects as InvalidOrigin.
-ORIGIN="${ORIGIN:-http://keyboard.localhost}"; export ORIGIN
+# That is the WebSocket installPackage path. kaios4-install-app.sh (the apps-uds
+# socket, the path that works) derives the app name from this value and needs
+# the bare name: "http://keyboard.localhost" -> {"error":"Invalid app name"}
+# (2026-12-23); the Nov 29 build installed with "keyboard".
+ORIGIN="${ORIGIN:-keyboard}"; export ORIGIN
 inject_origin() {
   python3 -I - "$1" <<'PY'
 import json, os, sys
 p = sys.argv[1]
 m = json.load(open(p))
 b = m.setdefault("b2g_features", {})
-b["origin"] = os.environ.get("ORIGIN", "http://keyboard.localhost")
+b["origin"] = os.environ.get("ORIGIN", "keyboard")
 json.dump(m, open(p, "w"), separators=(",", ":"))
 PY
+}
+
+# Put profiles/predict.json (the only copy of the built-in prediction rules)
+# into the packaged predict_core.js, in place of its placeholder.
+inject_predict_defaults() {
+  python3 -I - "$ROOT/profiles/predict.json" "$1" <<'PY'
+import json, sys
+src, target = sys.argv[1], sys.argv[2]
+d = json.load(open(src, encoding="utf-8"))
+if not isinstance(d, dict) or not isinstance(d.get("rules"), dict) or not d["rules"]:
+    sys.exit(f"{src}: expected an object with a non-empty \"rules\" object")
+marker = "/*@predict-defaults@*/ null"
+s = open(target, encoding="utf-8").read()
+if s.count(marker) != 1:
+    sys.exit(f"{target}: expected the placeholder {marker!r} once, found {s.count(marker)}")
+s = s.replace(marker, json.dumps(d, ensure_ascii=True, separators=(",", ":")))
+open(target, "w", encoding="utf-8").write(s)
+print(f"predict defaults: {len(d['rules'])} rules from {src}")
+PY
+}
+
+# files.json: every file in the package, for the config page's "Refresh keyboard
+# files" button (it re-downloads each one with cache: "reload"; see NOTES.md).
+write_file_list() {
+  python3 -I - "$1" <<'LIST'
+import hashlib, json, os, sys
+root = sys.argv[1]
+files = sorted(
+    os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+    for d, _, fs in os.walk(root) for f in fs
+)
+# "built": a hash of the contents, not a time, so the same sources give the
+# same zip (deploys skip a build the phone already has).
+h = hashlib.sha256()
+for f in files:
+    h.update(f.encode() + b"\0" + open(os.path.join(root, f), "rb").read() + b"\0")
+json.dump({"built": h.hexdigest()[:12], "files": files + ["files.json"]},
+          open(os.path.join(root, "files.json"), "w"), separators=(",", ":"))
+print(f"files.json: {len(files) + 1} files")
+LIST
 }
 
 build_one() {
@@ -63,6 +107,10 @@ open(p, 'w').write(s)
 print("cache-busted local assets with v=" + ver)
 PYCB
 
+  inject_predict_defaults "$work/js/predict_core.js"
+  write_file_list "$work"
+  if command -v node >/dev/null; then node --check "$work/js/predict_core.js"; fi
+
   ( cd "$work" && zip -r -X -q "$out/application.plain.zip" . )
   python3 -I "$ROOT/tools/add_meta_inf.py" \
     "$out/application.plain.zip" "$REF" "$out/application.zip" >/dev/null
@@ -88,5 +136,6 @@ build_one ours "$ROOT/app" deploy
 
 rm -rf "$ROOT/build/.work-ours" "$ROOT/build/.work-stock"
 echo
-echo "Serve with: python3 tools/serve.py --bind 0.0.0.0"
-echo "Deploy:     javascript:import('$BASE_URL/d')  (after JScalated loader)"
+echo "Install (phone rooted, from the tcl-flip-4-root repo):"
+echo "  scripts/kaios4-install-app.sh $ROOT/build/deploy/application.zip"
+echo "then reboot."
