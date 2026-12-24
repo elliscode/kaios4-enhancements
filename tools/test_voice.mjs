@@ -315,6 +315,47 @@ test("no audio at all for a few seconds: says so instead of 'too short'", async 
   assert.match(w.text(), /gave no audio/);
 });
 
+async function transcribeUrl(w) {
+  w.press("Call"); await flush(); w.speak(1); w.press("Call");
+  return w.xhrs[w.xhrs.length - 1].url;
+}
+
+test("server setting: checked and normalized; blank or the default clears it", async () => {
+  const w = world();
+  const VT = w.ctx.VoiceTyping;
+  assert.equal(VT.configuredServer(), "https://api.keyboard.elliscode.com");
+  assert.equal(VT.setServer("  https://voice.example.com/api/  "), "https://voice.example.com/api");
+  assert.equal(w.store.get("keyboard.voice.server.v1"), "https://voice.example.com/api");
+  assert.equal(VT.configuredServer(), "https://voice.example.com/api");
+  for (const bad of ["voice.example.com", "ftp://x.com", "https://", "https://a b.com"]) {
+    assert.equal(VT.setServer(bad), null, bad);
+  }
+  assert.equal(VT.configuredServer(), "https://voice.example.com/api", "a bad value changes nothing");
+  assert.equal(VT.setServer(""), "https://api.keyboard.elliscode.com");
+  assert.equal(w.store.has("keyboard.voice.server.v1"), false);
+  VT.setServer("http://10.0.0.5:8080");
+  assert.equal(VT.setServer("https://api.keyboard.elliscode.com/"), "https://api.keyboard.elliscode.com");
+  assert.equal(w.store.has("keyboard.voice.server.v1"), false);
+});
+
+test("a configured server is used when the login doesn't name one", async () => {
+  const w = world();
+  w.ctx.VoiceTyping.setServer("https://voice.example.com");
+  assert.equal(await transcribeUrl(w), "https://voice.example.com/voice/transcribe");
+});
+
+test("the login's own server wins over the setting", async () => {
+  const w = world({ session: { token: "T".repeat(40), expiresAt: Date.now() / 1000 + 3600, apiBase: "https://logged-in.example.com" } });
+  w.ctx.VoiceTyping.setServer("https://voice.example.com");
+  assert.equal(await transcribeUrl(w), "https://logged-in.example.com/voice/transcribe");
+});
+
+test("a garbage stored setting falls back to the default", async () => {
+  const w = world();
+  w.store.set("keyboard.voice.server.v1", "not a url");
+  assert.equal(await transcribeUrl(w), "https://api.keyboard.elliscode.com/voice/transcribe");
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log("ok   " + name); }

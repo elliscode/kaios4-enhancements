@@ -126,6 +126,19 @@
   <p class="hint">Press Call in any text field to record up to 60 s; the text is typed
     where the cursor is. Call or Select stops, Back cancels. Needs a login (a code by
     text message); it lasts 4 months.</p>
+  <p class="hint">The default server is the author's own, for personal use only. To
+    use voice typing yourself, run your own server
+    (left as an exercise; the README lists what it must answer) and enter its address
+    below.</p>
+  <div class="stack">
+    <label for="vt-server">Voice server (empty = default)</label>
+    <input id="vt-server" type="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="buttons">
+    <button id="vt-server-save" type="button">Save server</button>
+    <button id="vt-server-default" type="button">Use default</button>
+  </div>
+  <div id="vt-server-status" class="status"></div>
   <div id="vt-state" class="status">Loading…</div>
   <div class="stack">
     <label for="vt-phone">Phone number (10 digits)</label>

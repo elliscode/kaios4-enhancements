@@ -5,6 +5,10 @@
  * /voice/check, /voice/logout; see voice_typing.js). The token goes into
  * localStorage keyboard.voice.v1, which the keyboard reads (same origin).
  * The last phone number typed is kept in keyboard.voice.phone.v1.
+ *
+ * Voice server: empty = the default (the author's personal server). Saving a
+ * different one logs out on this phone, since a login belongs to the server
+ * that issued it; logging in stores the server with the token.
  */
 (function () {
   "use strict";
@@ -61,7 +65,7 @@
     setStatus("vt-status", "Logging in…");
     VT.postRetry("/voice/login", { phone: p, otp: code }).then(function (r) {
       if (r.status === 200 && r.json.token) {
-        VT.writeSession({ token: r.json.token, expiresAt: r.json.expiresAt });
+        VT.writeSession({ token: r.json.token, expiresAt: r.json.expiresAt, apiBase: VT.configuredServer() });
         $("vt-code").value = "";
         renderState();
         setStatus("vt-status", "Logged in. Press Call in any text field to try it.");
@@ -103,8 +107,34 @@
     });
   }
 
+  function showServer() {
+    var cur = VT.configuredServer();
+    $("vt-server").value = cur === VT.API_BASE ? "" : cur;
+  }
+
+  function saveServer(value) {
+    var before = VT.configuredServer();
+    var now = VT.setServer(value);
+    if (!now) { setStatus("vt-server-status", "Not saved: enter a full address, like https://voice.example.com", true); return; }
+    showServer();
+    var s = VT.readSession();
+    var msg = now === VT.API_BASE ? "Using the default server." : "Using " + now + ".";
+    if (s && (s.apiBase || VT.API_BASE) !== now) {
+      VT.writeSession(null);
+      renderState();
+      msg += " Logged out: log in again on this server.";
+    } else if (before === now) {
+      msg = "No change. " + msg;
+    }
+    setStatus("vt-server-status", msg);
+  }
+
   function start() {
     if (!VT || !$("vt-state")) return;
+    showServer();
+    $("vt-server").placeholder = VT.API_BASE;
+    $("vt-server-save").addEventListener("click", function () { saveServer($("vt-server").value); });
+    $("vt-server-default").addEventListener("click", function () { saveServer(""); });
     try { $("vt-phone").value = localStorage.getItem(PHONE_KEY) || ""; } catch (e) {}
     $("vt-send").addEventListener("click", sendCode);
     $("vt-login").addEventListener("click", login);

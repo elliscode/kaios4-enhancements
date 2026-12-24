@@ -2,9 +2,14 @@
  * voice_typing.js — the Call key records speech and types the transcript.
  *
  * Press Call in any text field: the keyboard records up to 60 s from the mic,
- * sends it to the keyboard server (POST /voice/transcribe on
+ * sends it to the voice server (POST /voice/transcribe; by default
  * api.keyboard.elliscode.com, which asks Gemini for a verbatim transcript),
  * and inserts the text at the cursor.
+ *
+ * Server: the default is the author's personal server, not open to others. Another server
+ * can be set on config.html (localStorage keyboard.voice.server.v1, a base
+ * address; empty = the default). A login belongs to the server that issued
+ * it: the session keeps that address (apiBase) and its requests go there.
  *   Call or Select  stop and transcribe      Back  cancel (nothing inserted)
  * Recording stops by itself at 60 s and is transcribed.
  * Opt-out: a field with x-inputmode="no-voice" (reaches us as
@@ -63,6 +68,8 @@
   "use strict";
 
   var STORE_KEY = "keyboard.voice.v1";
+  var SERVER_KEY = "keyboard.voice.server.v1";
+  // The default server: the author's personal server (README, "Voice typing").
   var API_BASE = "https://api.keyboard.elliscode.com";
   var CONFIG_URL = "http://keyboard.localhost/config.html";
   var MAX_SECONDS = 60;
@@ -92,9 +99,31 @@
     var s = readSession();
     return s && s.expiresAt * 1000 > Date.now() ? s : null;
   }
+  // A server base address: http(s)://host[/path], no trailing slash. null if not one.
+  function normalizeServer(u) {
+    u = String(u == null ? "" : u).trim().replace(/\/+$/, "");
+    return /^https?:\/\/[^\s\/]+(\/\S*)?$/.test(u) ? u : null;
+  }
+  // The server set on config.html, else the default.
+  function configuredServer() {
+    try { return normalizeServer(localStorage.getItem(SERVER_KEY)) || API_BASE; } catch (e) { return API_BASE; }
+  }
+  // Save a server; empty or the default address clears the setting. Returns the
+  // server now in effect, or null (nothing saved) if u isn't an address.
+  function setServer(u) {
+    var blank = u == null || String(u).trim() === "";
+    var n = blank ? API_BASE : normalizeServer(u);
+    if (!n) return null;
+    try {
+      if (n === API_BASE) localStorage.removeItem(SERVER_KEY);
+      else localStorage.setItem(SERVER_KEY, n);
+    } catch (e) {}
+    return n;
+  }
+  // Where requests go: the logged-in session's server, else the configured one.
   function apiBase() {
     var s = readSession();
-    return (s && s.apiBase) || API_BASE;
+    return (s && s.apiBase) || configuredServer();
   }
 
   // POST a JSON body as text/plain. Resolves { status, json } for any HTTP answer;
@@ -128,6 +157,7 @@
 
   window.VoiceTyping = {
     STORE_KEY: STORE_KEY,
+    SERVER_KEY: SERVER_KEY,
     API_BASE: API_BASE,
     CONFIG_URL: CONFIG_URL,
     LOGIN_MESSAGE: LOGIN_MESSAGE,
@@ -135,6 +165,9 @@
     writeSession: writeSession,
     validSession: validSession,
     apiBase: apiBase,
+    normalizeServer: normalizeServer,
+    configuredServer: configuredServer,
+    setServer: setServer,
     post: post,
     postRetry: postRetry,
   };
