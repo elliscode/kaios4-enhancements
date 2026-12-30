@@ -79,7 +79,14 @@
     setStatus(statusEl, "Saving…");
     window.DebounceConfig.saveLocal(v).then(function (vals) {
       render(vals);
-      setStatus(statusEl, "Saved to local storage. The keyboard applies it within ~1 s.");
+      var done = "Saved to local storage. The keyboard applies it within ~1 s.";
+      setStatus(statusEl, done);
+      // The dialer (patched Launcher) uses the 123 cooldown: js/helpkey_config.js.
+      if (window.__syncDialCooldown) {
+        window.__syncDialCooldown(vals).then(function (ms) {
+          if (ms !== null) setStatus(statusEl, done + " Dialer: " + ms + " ms.");
+        });
+      }
     }).catch(function (e) {
       setStatus(statusEl, "Save failed: " + (e && (e.message || e)), true);
     });
@@ -251,7 +258,7 @@
       var dev = /^https?:\/\/(127\.0\.0\.1|localhost)[:\/]/.test(url);
       setStatus(prStatus, "Load failed after " + attempt + " tries (network or CORS) for " + url + ": " + (e && e.message ? e.message : e) +
         (dev ? "\nThis is the Mac dev server: run tools/serve.py on the Mac and `adb reverse tcp:8088 tcp:8088` (phone plugged in)." : "") +
-        "\nThe default is this repo's profiles/predict.json on GitHub: https://raw.githubusercontent.com/elliscode/kaios4-debounced-keyboard/main/profiles/predict.json." +
+        "\nThe default is this repo's profiles/predict.json on GitHub: https://raw.githubusercontent.com/elliscode/kaios4-enhancements/main/profiles/predict.json." +
         "\nOther hosts must send Access-Control-Allow-Origin.", true);
     });
   }

@@ -17,7 +17,7 @@ window.KbdDevice = {
     name: "Star key",
     hint: "The key with the star. It works everywhere, not only on the home screen. " +
       "Needs the patched System app. Applies on the next press. Default = favorite " +
-      "contacts. During a call it does nothing, as before."
+      "contacts. \"Take a screenshot\" saves the screen to DCIM/screenshots, like * and # together."
   },
   smsKey: true,
   // The home screen's right soft key (stock: Contacts): patched Launcher

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build patched copies of the TCL Flip 4 5G's stock Launcher, System, Gallery,
-Video and Clock apps.
+Video, Clock and Call screen apps.
 
-Usage: python3 tools/build_apps.py [launcher] [system] [gallery] [video] [clock]   (default: all)
+Usage: python3 tools/build_apps.py [launcher] [system] [gallery] [video] [clock]
+       [callscreen]   (default: all)
 
 Reads the stock packages from vendor/stock/<app>/application.zip (copied from
 the phone or the eMMC backup; gitignored, KaiOS's code), applies exact-text
@@ -12,7 +13,7 @@ every edited file's length and every edited .js with `node --check`, and writes
 build/<app>/application.zip.
 
 How each one gets onto the phone (README, "Home screen and phone keys"):
-  launcher, gallery, video, clock
+  launcher, gallery, video, clock, callscreen
             served through vroot (/data/local/webapps/vroot/<app>), so they are
             switched by pointing that link at a folder laid out like the one it
             pointed at: tools/app_link.sh <app> patched|stock (reboots).
@@ -192,8 +193,15 @@ APPS = {
         "origin": None,
         "sign": False,
         "outer_manifest": True,
-        "prepend": [("dist/app.bundle.js", "media/tclhome_launcher.js")],
+        "prepend": [("dist/app.bundle.js", "media/tclhome_launcher.js"),
+                    ("dist/app.bundle.js", "media/dial_debounce.js")],
         "edits": [
+            # Dialer: the keyboard's same-key cooldown (its 123 value) for the
+            # number field, which never goes through the keyboard. A dropped
+            # press still calls preventDefault so the field doesn't insert it.
+            ("dist/app.bundle.js",
+             'case"*":if(e.stopPropagation&&e.stopPropagation(),"0"===n&&void 0!==e.target&&b.isLandscape&&',
+             'case"*":if(e.stopPropagation&&e.stopPropagation(),window.__dialBounce&&window.__dialBounce(n,e.timeStamp)){e.preventDefault&&e.preventDefault();break}if("0"===n&&void 0!==e.target&&b.isLandscape&&'),
             # Right soft key on release: ask tclhome_launcher.js before Contacts.
             ("dist/app.bundle.js",
              'case"SoftRight":if(!n.isValidKeyUp("SoftRight"))return;O.default.launch("manifestUrl",window.AppOrigin.getManifestURL("contact"))',
@@ -214,7 +222,10 @@ APPS = {
         "origin": None,
         "sign": False,
         "outer_manifest": False,
-        "prepend": [("js/hardware_buttons.js", "media/tclkeys_system.js")],
+        "prepend": [("js/hardware_buttons.js", "media/tclkeys_system.js"),
+                    # Screenshots from the computer (tools/adb_screenshot.py). Must be
+                    # this file: its listener has to come before the stock one.
+                    ("js/screenshot.js", "media/adb_screenshot_system.js")],
         "edits": [
             # Star key ("FavoriteContacts"), on release.
             ("js/hardware_buttons.js",
@@ -255,6 +266,11 @@ APPS = {
             ("js/browser_window_navigator.js",
              ',{id:i?"showShortcutTips":"hideShortcutTips",callback:()=>{i=!i,this.app&&this.app.browserWindowButtons.showTips(!i)}}]',
              ']'),
+            # --- Notification pop-ups: the message text wraps instead of one
+            # line cut off with "..." (as on KaiOS 3; 4.0's CSS moved the rule).
+            ("dist/app.css",
+             '#notification-toaster .container .content .secondary span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis}',
+             '#notification-toaster .container .content .secondary span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere}'),
             # --- Notices: soft keys ignored for 500 ms after the panel opens
             # (as on KaiOS 3). The home screen's left soft key opens Notices,
             # and there SoftLeft is "Clear" (SoftRight "Clear all"), so a
@@ -317,6 +333,22 @@ APPS = {
         "add": {"sounds/nuclear.ogg": "media/sounds/nuclear.ogg"},
         "prepend": [],
         "edits": clock_tone_edits(CLOCK_TONES),
+    },
+    # A call that shows only the blank page with no working keys until a reboot:
+    # media/callscreen_fix.js reloads the page when its api-daemon setup never
+    # finished or was lost. This page runs in the parent b2g process: nothing
+    # in it may block (tools/test_callscreen_fix.mjs checks).
+    "callscreen": {
+        "origin": None,
+        "sign": False,
+        "outer_manifest": True,
+        "prepend": [("js/index.js", "media/callscreen_fix.js")],
+        "edits": [
+            # Mark the end of the page's setup (the fix reads it).
+            ("js/index.js",
+             "SdnContacts.init()})",
+             "SdnContacts.init(),window.__csReady=!0})"),
+        ],
     },
 }
 

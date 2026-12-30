@@ -17,8 +17,9 @@
  *   smskey.action.press  Messages key
  *   homekey.action.up    Up on the home screen (Down / Left / Right: the
  *                        Launcher, media/tclhome_launcher.js)
- * Values: "default" (stock), "none", "flashlight" or "app:<manifest URL or web
- * page>". An app or page opens only when stock would let the key open one
+ * Values: "default" (stock), "none", "flashlight", "screenshot" (star and
+ * Messages keys only: the event the stock * + # shortcut sends) or
+ * "app:<manifest URL or web page>". An app or page opens only when stock would let the key open one
  * (hardwareButtons.shouldLaunchApp(): lid open, not locked, ...).
  *
  * The System app's main page loads from /system/b2g/webapps/system/application.zip
@@ -36,7 +37,8 @@
       ArrowDown: "default", ArrowLeft: "default", ArrowRight: "default" };
     var watching = false;
 
-    var normalize = function (v) {
+    var normalize = function (v, k) {
+      if (v === "screenshot") return k === "fav" || k === "sms" ? v : "default";
       if (v === "none" || v === "flashlight" || v === "quicksettings") return v;
       if (typeof v === "string" && /^app:(https?|app):\/\/\S+$/.test(v)) return v;
       return "default";
@@ -48,7 +50,7 @@
       watching = true;
       Object.keys(SETTINGS).forEach(function (k) {
         SettingsObserver.observe(SETTINGS[k], "default", function (v) {
-          actions[k] = normalize(v);
+          actions[k] = normalize(v, k);
         }, false);
       });
     };
@@ -75,6 +77,7 @@
         var action = actions[which];
         if (!action || action === "default") return false;
         if (action === "flashlight") toggleFlashlight();
+        else if (action === "screenshot") window.dispatchEvent(new CustomEvent("screenshot"));
         else if (action !== "none" && (!buttons || buttons.shouldLaunchApp())) {
           if (document.mozFullScreen) document.mozCancelFullScreen();
           open(action.slice(4));

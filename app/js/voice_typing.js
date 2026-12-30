@@ -547,6 +547,7 @@
 
     if (state === "idle") {
       if (key !== "Call" || !focused()) return;
+      if (keypad.copyPaste && keypad.copyPaste.shown) return; // the stock copy/paste menu is open
       // x-inputmode="no-voice" on the field: the page uses Call itself, so
       // let the key through untouched (the page can't preventDefault us: the
       // keyboard sees keys first).

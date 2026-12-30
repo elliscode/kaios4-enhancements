@@ -159,6 +159,17 @@ test("Call in a field with x-inputmode=\"no-voice\" passes through untouched", a
   assert.equal(w.xhrs.length, 0);
 });
 
+test("Call while the stock copy/paste menu is open passes through untouched", async () => {
+  const w = world();
+  w.kp.copyPaste = { shown: true };
+  const { down, up } = w.press("Call");
+  assert.ok(!down.prevented && !up.prevented);
+  assert.equal(w.state(), "idle");
+  w.kp.copyPaste.shown = false;
+  w.press("Call");
+  assert.notEqual(w.state(), "idle");
+});
+
 test("full run: record, Call stops, WAV posted with the token, text inserted with a space", async () => {
   const w = world();
   w.press("Call");

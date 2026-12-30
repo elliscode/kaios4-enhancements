@@ -4,7 +4,7 @@
 #
 #   tools/app_link.sh <app> patched   push build/<app>/ and point vroot at it
 #   tools/app_link.sh <app> stock     point vroot back where it pointed before
-#   apps: launcher, gallery, video, clock
+#   apps: launcher, gallery, video, clock, callscreen
 #   NOREBOOT=1 to skip the reboot (switching several apps at once)
 #
 # Needs adb root. The phone serves each app from /data/local/webapps/vroot/<app>,
@@ -17,7 +17,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 APP="${1:-}"
 MODE="${2:-}"
-case "$APP" in launcher|gallery|video|clock) ;; *) echo "usage: $0 launcher|gallery|video|clock patched|stock" >&2; exit 2 ;; esac
+case "$APP" in launcher|gallery|video|clock|callscreen) ;; *) echo "usage: $0 launcher|gallery|video|clock|callscreen patched|stock" >&2; exit 2 ;; esac
 T=/data/local/webapps/tclpatch
 DIR=$T/$APP
 LINK=/data/local/webapps/vroot/$APP
@@ -45,7 +45,7 @@ case "$MODE" in
     TARGET=$STOCK
     ;;
   *)
-    echo "usage: $0 launcher|gallery|video|clock patched|stock" >&2; exit 2 ;;
+    echo "usage: $0 launcher|gallery|video|clock|callscreen patched|stock" >&2; exit 2 ;;
 esac
 
 adb shell "[ -f $TARGET/application.zip ] || { echo 'no $TARGET/application.zip'; exit 1; }; ln -sfn $TARGET $LINK && ls -l $LINK && sha256sum $TARGET/application.zip && rm -rf /data/cache/cache2"

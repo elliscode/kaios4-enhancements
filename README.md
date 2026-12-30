@@ -9,6 +9,8 @@ Gecko 123, Android 14 base) with a patched build that adds a configurable
 next-word rules, voice typing on the Call key, and a tabbed settings page. Nothing under `/system` is modified. The suggestion bar is pink
 so it is easy to tell that the patched build is live.
 
+![Animation: typing "Hello, this is KaiOS 4 running with our enhanced keyboard" in predictive mode, with word suggestions in the pink bar](docs/img/keyboard.webp)
+
 The keyboard feature set is the same as `kaios-debounced-keyboard` (now
 `kaios3-enhancements`: Nokia 2780, BLU B300V, Iris Flip on KaiOS 3.1), caught
 up with it on 2026-12-23. The code is rebuilt on top of the KaiOS 4.0 stock keyboard, because
@@ -34,6 +36,7 @@ installed on it as-is.
 - `deploy/probe.js`, `deploy/vroot_list.js` — read-only diagnostics (privileged
   API probe, list of installed app vroots).
 - `tools/` — build, packaging, signing, the dev server and unit tests.
+- `docs/img/` — the animations in this README.
 - `profiles/100ms-cooldown.json` and `profiles/1s-cooldown.json` — reference
   profiles.
 - `profiles/predict.json` — example prediction rules (the built-in defaults).
@@ -111,6 +114,38 @@ It also stamps every local `js/*.js` and `style/*.css` reference in
 `index.html` with `?v=<build timestamp>` (see the cache section below).
 
 ## Install
+
+**Everything at once** (keyboard, System app, Launcher, Gallery, Video, Clock,
+Call screen), with the phone on USB:
+
+```sh
+make build apps          # only if something changed
+tools/install.sh t       # installs everything, then reboots once
+tools/install.sh check   # what's on the phone; changes nothing
+```
+
+It checks the phone, the packages and the stock versions they were built from
+before changing anything, skips apps that already match, and doesn't reboot if
+one fails. After the reboot, run `check` again and **make and receive a call**
+(the call screen is patched too).
+
+One app, and back to stock (same second letters as the KaiOS 3 repo, `t` for
+TCL in front):
+
+| App | Install | Back to stock |
+|---|---|---|
+| Keyboard | `td` | `tr` |
+| System | `ts` | `tt` |
+| Launcher | `tp` | `tq` |
+| Gallery | `tg` | `th` |
+| Video | `tv` | `tw` |
+| Clock | `ta` | `tu` |
+| Call screen | `to` | `tj` |
+
+It needs the `tcl-flip-4-root` repo next to this one (or `TCL_ROOT_REPO=<folder>`)
+and, for the System app, that repo's boot hook (below).
+
+### The keyboard on its own
 
 The package is installed with `scripts/kaios4-install-app.sh` from the
 `tcl-flip-4-root` repo:
@@ -235,6 +270,10 @@ key steps through four pages:
 
 The row above the grid shows the 6 most recent emoji on pages 1 and 2 (press
 Up to reach it).
+
+![Animation: from the symbols panel through both emoji pages to the search page, typing "heart", then picking the red heart, which lands in the text field](docs/img/emoji-search.webp)
+
+![Animation: in the browser's address bar, through the emoji pages to the shortcuts page, picking the first shortcut, which fills in the settings page's address and opens it](docs/img/shortcuts.webp)
 
 Shortcuts are edited on `config.html` under **Shortcuts**, one per line, and
 stored in localStorage `keyboard.shortcuts.v1`. Until custom ones are saved,
@@ -410,7 +449,11 @@ build stops if a patched file comes out smaller than the stock one).
 | Star key (stock: favorite contacts) | `favkey.action.press` | System app |
 | Messages key (stock: Messages) | `smskey.action.press` | System app |
 
-**Launcher, Gallery, Video.** Each is served through
+The star and Messages keys can also **take a screenshot** (`screenshot`): the
+same as `*` and `#` together (a PNG in `DCIM/screenshots/`), in any app and
+during a call.
+
+**Launcher, Gallery, Video, Clock, Call screen.** Each is served through
 `/data/local/webapps/vroot/<app>`, a link to a folder. `tools/app_link.sh <app>
 patched` pushes `build/<app>/` to `/data/local/webapps/tclpatch/<app>` and
 points the link there; `tools/app_link.sh <app> stock` points it back where it
@@ -467,6 +510,54 @@ timings to logcat as `GeckoDump` lines tagged `[gperf]` / `[vperf]`
 **Notices (System app):** the soft keys do nothing for 500 ms after the panel
 opens. The home screen's left soft key opens Notices, where the same key is
 "Clear" (right: "Clear all"), so a bouncing key cleared a notice at once.
+
+**Notification pop-ups (System app):** the message text wraps instead of being
+cut off after one line.
+
+**Dialer (Launcher):** the keyboard's **123 cooldown** also applies to the
+dialer, whose number field never goes through the keyboard: a repeat of the
+same key within the cooldown is dropped (`media/dial_debounce.js`). The config
+page copies the value to the system setting `dialer.debounce.cooldown` on Save
+and each time it opens (0 when the debounce is off; 125 ms if never written).
+To see drops: `adb logcat -d | grep ldebounce`.
+
+**Call screen** (`tools/app_link.sh callscreen patched`): the KaiOS 3 repo's fix
+for a call that shows only a blank page (no number, no soft keys, can't answer)
+until a reboot. The System app loads this page once and reuses it for every
+call; if its connection to api-daemon never finished or was lost, nothing
+retried. `media/callscreen_fix.js` reloads the page then. This phone's
+`js/index.js` has the same setup code as KaiOS 3's, and `lib_session.js` skips
+the call screen the same way; the glitch itself hasn't been seen here. Reloads
+show up in `adb logcat -d | grep csfix`.
+
+- The page runs in the main b2g process, so **nothing in it may block**: on
+  KaiOS 3 a version that read `sessionStorage` froze the phone at the splash
+  screen. `tools/test_callscreen_fix.mjs` checks for that.
+- A broken call screen means calls can't be answered. Install it on its own,
+  and right after the reboot make a call and have someone call you. To undo:
+  `tools/app_link.sh callscreen stock`.
+
+The dialer cooldown, screenshot action, wrapped pop-ups and call screen fix were
+ported and installed 2026-12-29 (clean boot). **Not tried yet:** a call, a dropped
+bounce in the dialer, the screenshot action and a long pop-up.
+
+**Screenshots from the computer (System app):**
+`python3 tools/adb_screenshot.py --out shot.png` saves what's on the phone's
+inside screen over USB (`--many`: Enter takes one more). `adb shell screencap`
+can't: it fails with "Failed to get ID for any displays".
+
+- `media/adb_screenshot_system.js` asks `http://127.0.0.1:18765` whether a
+  screenshot is wanted; the tool points that port at itself with `adb reverse`
+  and removes it at the end.
+- It uses the stock capture, but leaves no file, vibration or notice on the
+  phone. `*` + `#` still work, and those pictures aren't sent to the computer.
+- It starts 30 s after boot. With no USB power it makes no requests; plugged in
+  with no tool running, one refused loopback request every 3 s.
+- While the phone is plugged in, anything on it that listens on port 18765
+  could ask for a screenshot too.
+- Installed 2026-12-29; a screenshot of the home screen worked.
+
+**Not ported from KaiOS 3:** its copy/paste (KaiOS 4 has its own).
 
 **Clock** (`tools/app_link.sh clock patched`): our own alarm and timer tone,
 Nuclear (`media/sounds/nuclear.ogg`, in the Clock package as

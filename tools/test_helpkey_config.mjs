@@ -20,7 +20,7 @@ const m = (h) => `http://${h}.localhost/manifest.webmanifest`;
 const SIDE = "home.customization.sidemenu";
 const STOCK = [m("whatsapp"), m("facebook"), m("youtube"), "http://cached.localhost/maps/manifest.webmanifest", m("assistant")];
 
-async function page(store) {
+async function page(store, extra = {}) {
   const els = {};
   for (const [, id] of HTML.matchAll(/id="([^"]+)"/g)) {
     assert.ok(!els[id], "duplicate id " + id);
@@ -40,6 +40,7 @@ async function page(store) {
       getValue: async (n) => store[n],
       setValue: async (l) => { l.forEach((x) => { writes.push(x.name); store[x.name] = JSON.parse(JSON.stringify(x.value)); }); },
     },
+    ...extra,
   };
   vm.runInNewContext(DEV + SRC, {
     window, setTimeout: () => 0, clearTimeout() {},
@@ -48,7 +49,7 @@ async function page(store) {
   await settle();
   const slots = () => [1, 2, 3, 4, 5].map((i) => els["sm-" + i].value);
   const click = async (id) => { els[id].listeners.click(); await settle(); };
-  return { els, slots, click, writes, status: (p) => els[p + "-status"].textContent };
+  return { els, window, slots, click, writes, status: (p) => els[p + "-status"].textContent };
 }
 
 let n = 0;
@@ -113,6 +114,37 @@ await test("star key, Messages key and right soft key: shown, options, save", as
   p = await page(store);
   assert.equal(p.els["sr-softright"].value, "app:" + m("camera"));
   assert.equal(p.els["mk-press"].value, "none");
+});
+
+await test("screenshot: star and Messages keys only", async () => {
+  const store = { "favkey.action.press": "screenshot" };
+  const p = await page(store);
+  const has = (id) => p.els[id].options.some((o) => o.value === "screenshot");
+  for (const id of ["fk-press", "mk-press"]) assert.ok(has(id), id);
+  for (const id of ["ak-up", "ak-down", "ak-left", "ak-right", "sr-softright"]) assert.ok(!has(id), id);
+  assert.equal(p.els["fk-press"].value, "screenshot");
+  p.els["mk-press"].value = "screenshot";
+  await p.click("mk-save");
+  assert.equal(store["smskey.action.press"], "screenshot");
+});
+
+await test("dialer cooldown follows the 123 cooldown", async () => {
+  const DIAL = "dialer.debounce.cooldown";
+  // Nothing saved in the keyboard yet: nothing written.
+  let store = {};
+  let p = await page(store, { DebounceConfig: { readLocal: () => false, values: { COOLDOWN_123: 99 } } });
+  assert.ok(!(DIAL in store));
+  // Saved before this existed: written when the page connects, once.
+  const cfg = { DebounceConfig: { readLocal: () => true, values: { enabled: true, COOLDOWN_123: 130 } } };
+  p = await page(store, cfg);
+  assert.strictEqual(store[DIAL], 130);
+  p = await page(store, cfg);
+  assert.ok(!p.writes.includes(DIAL), "unchanged: not written again");
+  // On Save (config.js), and 0 when the debounce is off.
+  assert.equal(await p.window.__syncDialCooldown({ enabled: true, COOLDOWN_123: 200 }), 200);
+  assert.strictEqual(store[DIAL], 200);
+  assert.equal(await p.window.__syncDialCooldown({ enabled: false, COOLDOWN_123: 200 }), 0);
+  assert.strictEqual(store[DIAL], 0);
 });
 
 await test("side menu: the TCL's stock list, and a saved list loads again", async () => {

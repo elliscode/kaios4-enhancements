@@ -96,6 +96,7 @@
     <input id="COOLDOWN_ABC" type="tel" inputmode="numeric" pattern="[0-9]*"></div>
   <div class="row"><label for="COOLDOWN_123">Cooldown: 123 (ms)</label>
     <input id="COOLDOWN_123" type="tel" inputmode="numeric" pattern="[0-9]*"></div>
+  <p class="hint">The dialer uses the 123 cooldown too (needs the patched Launcher).</p>
   <div class="row"><label for="SELECT_COOLDOWN">Select cooldown (ms)</label>
     <input id="SELECT_COOLDOWN" type="tel" inputmode="numeric" pattern="[0-9]*"></div>
   <div class="row"><label for="showMarker">Show JS marker (left edge)</label>
@@ -263,7 +264,8 @@
   <h2>Messages key</h2>
   <p class="hint">The key with the envelope. It works everywhere, not only on the home
     screen. Needs the patched System app. Applies on the next press. Default = open
-    Messages. During a call it does nothing, as before.</p>
+    Messages. "Take a screenshot" saves the screen to DCIM/screenshots, like * and #
+    together.</p>
   <div class="stack">
     <label for="mk-press">Messages key</label>
     <select id="mk-press"></select>
@@ -430,7 +432,7 @@
   <div class="stack">
     <label for="pr-url">Load from URL (must send CORS headers)</label>
     <input id="pr-url" type="text" autocapitalize="off" autocomplete="off" spellcheck="false"
-      value="https://raw.githubusercontent.com/elliscode/kaios4-debounced-keyboard/main/profiles/predict.json">
+      value="https://raw.githubusercontent.com/elliscode/kaios4-enhancements/main/profiles/predict.json">
   </div>
   <div class="buttons">
     <button id="pr-load" type="button">Load</button>

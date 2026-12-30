@@ -7,3 +7,7 @@ vendor/
 # patched copies of them (tools/build_apps.py)
 build/launcher/
 build/system/
+# frames for the README animations (the finished ones are in docs/img/)
+*screenshots*/
+# macOS folder settings
+.DS_Store
