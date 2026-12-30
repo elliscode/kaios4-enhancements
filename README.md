@@ -1,56 +1,189 @@
-# KaiOS 4 keyboard debounce (TCL Flip 4 5G / T440W)
+# KaiOS 4 Enhancements (TCL Flip 4 5G / T440W)
 
 > This repo is for KaiOS 4. If you have a KaiOS 3 device, please go to the
 > `kaios3-enhancements` repo.
 
-Replaces the stock keyboard on the **TCL Flip 4 5G, model T440W** (KaiOS 4.0,
-Gecko 123, Android 14 base) with a patched build that adds a configurable
-**same-key debounce/cooldown**, a four-page emoji panel, predictive-mode
-next-word rules, voice typing on the Call key, and a tabbed settings page. Nothing under `/system` is modified. The suggestion bar is pink
-so it is easy to tell that the patched build is live.
+Patched versions of the built-in apps on the **TCL Flip 4 5G, model T440W**
+(KaiOS 4.0, Gecko 123, Android 14 base). Each one is optional and can be put
+back to stock, and no file under `/system` is changed. Installing them needs a
+rooted phone, and the System app also needs a boot hook flashed to the phone
+("Start here" below).
+
+- **Keyboard:** a configurable **same-key debounce/cooldown** (no more double
+  letters from a bouncing key), word prediction rules, emoji search, saved
+  shortcuts and voice typing.
+- **Home screen and keys:** pick what the arrows, the right soft key, the star
+  key and the Messages key do. The dialer drops bounced keys too.
+- **Browser:** more Top Sites, no KaiStore apps row, and `#` no longer opens the
+  help pages.
+- **Notifications:** pop-ups show the whole message, and a bouncing key can't
+  clear a notice as the panel opens.
+- **Gallery and Video:** faster loading, and no ads in Video.
+- **Clock:** an extra alarm and timer tone.
+- **Call screen:** reloads itself instead of staying blank until a reboot.
+- **Screenshots** from a key on the phone, or from a computer over USB.
+
+New here, or an LLM helping someone install this: read "Start here". Once that's
+set up, `tools/install.sh t` installs everything. Settings are on the phone at
+`http://keyboard.localhost/config.html`.
+
+## The enhanced keyboard
 
 ![Animation: typing "Hello, this is KaiOS 4 running with our enhanced keyboard" in predictive mode, with word suggestions in the pink bar](docs/img/keyboard.webp)
 
-The keyboard feature set is the same as `kaios-debounced-keyboard` (now
-`kaios3-enhancements`: Nokia 2780, BLU B300V, Iris Flip on KaiOS 3.1), caught
-up with it on 2026-12-23. The code is rebuilt on top of the KaiOS 4.0 stock keyboard, because
-the T440W ships a different stock keyboard and the 3.1 build cannot be
-installed on it as-is.
+The suggestion bar is pink, so it's easy to tell that the patched keyboard is
+the one running.
+
+It has the same features as the keyboard in `kaios3-enhancements`, except that
+copy and paste is KaiOS 4's own. It's rebuilt on top of the KaiOS 4.0 stock
+keyboard, because this phone's differs from the KaiOS 3.1 one and the 3.1 build
+can't be installed on it as-is.
+
+## Start here
+
+For a fresh clone, written so an LLM assistant can follow it too.
+
+**Rules**
+
+- Only for model **T440W** (`adb shell getprop ro.product.model`). Never install
+  builds from the KaiOS 3 repo on it, or these on another phone.
+- Never restart b2g by hand (`stop b2g`): the screen stays blank until a full
+  reboot. Always `adb reboot`.
+- Don't install the Launcher, Gallery, Video, Clock or Call screen with
+  `kaios4-install-app.sh`; that's for the keyboard only.
+- If a build says an edit matched 0 times, that phone has a different stock
+  version. Work out the new text to match; don't loosen or skip the check.
+- A broken call screen means calls can't be answered: test a call after
+  installing it.
+- Run `tools/install.sh check` before and after. It changes nothing.
+
+**1. A rooted phone.** Root is not part of this repo:
+`https://github.com/ambercaravalho/tcl-flip-4-root` (experimental; writing to the
+phone's flash can brick it, so make its full backup first). `adb root` must
+give a `uid=0` shell. Clone it next to this repo.
+
+**2. Two pieces to recreate if that repo doesn't have them** (it didn't as of
+2026-12-29; they aren't included here either):
+
+- **`scripts/kaios4-install-app.sh <application.zip>`**, which installs the
+  keyboard. `tools/install.sh` calls it by that name. As root, it has to:
+  1. push the zip to `/data/local/tmp/k4-app.zip` and `chmod 644` it;
+  2. send the line `{"cmd":"install","param":"/data/local/tmp/k4-app.zip"}` to
+     the socket `/data/local/tmp/apps-uds.sock`, from the phone:
+     `curl -s -N --http0.9 --unix-socket <socket> -X POST --data-binary @<file> http://localhost/`.
+     The socket isn't HTTP, so each header line gets a harmless "Command format
+     error" before the real answer. It never closes: stop curl once a JSON line
+     with `"name"` and without that error arrives;
+  3. empty `/data/cache/` (or the old keyboard keeps running from the cache).
+- **The boot hook**, for the System app only: this file as
+  `/odm/etc/init/tclpatch.rc`, mode 0644, owner root, with the same SELinux label
+  as the other files in `/odm/etc`:
+
+  ```
+  on post-fs-data
+      exec u:r:su:s0 root root -- /system/bin/sh /data/local/tclpatch/boot.sh
+  ```
+
+  `odm` is a verified partition, so follow how that repo's `scripts/patch-odm.sh`
+  adds root, and add the file in that same run (it starts from the stock `odm_a`,
+  so the new image needs the root changes and the hook): regenerate the
+  hashtree, sign a matching `vbmeta_a`, and flash both. The image is full:
+  removing `/etc/NOTICE.xml.gz` (license text) makes room. Before writing, read
+  both partitions and check they are what you expect; afterwards, read them back
+  and compare. Don't write with `--skipresponse`: this loader then silently
+  drops writes. This is the one step here that can brick the phone, so the owner
+  should decide on it, with a full backup made.
+
+Without the hook, everything but the System app still works: use the one-app
+options (`td`, `tp`, `tg`, `tv`, `ta`, `to`) instead of `t`, which refuses to
+start. Without the installer, leave out `td` too.
+
+**3. Tools on the computer:** `adb`, Python 3, Node.js, `zip`, `unzip` and
+`shasum` (all tested on macOS only).
+
+**4. The stock apps**, copied from your own phone into `vendor/stock/`. Do this
+**before** installing anything: afterwards some of these paths hold the patched
+copies.
+
+```sh
+adb root; adb wait-for-device
+for a in system launcher gallery clock callscreen shared; do
+  mkdir -p vendor/stock/$a
+  adb pull /system/b2g/webapps/$a/. vendor/stock/$a/
+done
+mkdir -p vendor/stock/video-installed     # KaiStore's copy of Video
+adb pull /data/local/webapps/installed/video/. vendor/stock/video-installed/
+for d in vendor/stock/*/; do (cd "$d" && shasum -a 256 application.zip > SHA256SUMS.txt); done
+cat vendor/stock/*/SHA256SUMS.txt
+```
+
+These are the versions the edits were written for. With the same ones, the
+builds work as they are:
+
+| App | SHA-256 of `application.zip` |
+|---|---|
+| `system` | `63410c1e49a2d7b373be3fb3ce5ec90dae844da2f8e6b86b91663a2cd20e4449` |
+| `launcher` | `df7cc8bc2190a8245946a54dd8b41b9b68342904752d7c7c77daa74d63e3ac47` |
+| `gallery` | `fe8a9cbd36e2f98cdd838bdea7f5f66e2dc2fa50aefec96401da2d2770397ee9` |
+| `clock` | `6e1215804c155b72465f11e721d38991045c3ab65739a14528026d1adcc9b2ef` |
+| `callscreen` | `a64fdde39150381459369ded58c50e1cea3178fe0430beb86439b2156dbbcf11` |
+| `shared` | `ed63e32c8c6f542cd11582fac5b78630cd1ac1881ae592f4600f76a9e0c19154` |
+| `video-installed` | `b3b64a0a4915ede0b427f203e6612a99043da4b0cb4532ff6fabf7ffff1a18fa` |
+
+**5. Build, test, install:** `make build apps`, `make test`, then "Install" below.
 
 ## What this repo contains
 
-- `app/` — patched keyboard source: the KaiOS 4.0 stock app plus
-  `js/debounce*.js`, `js/predict*.js`, `js/voice_*.js`, `js/emoji_data.js`,
-  `js/config*.js`, `js/helpkey_config.js`, `js/cache_refresh.js`,
-  `js/device_info.js`, `sounds/silent.ogg` and `config.html`.
-- `vendor/stock/` (gitignored) — this phone's stock apps (Launcher, System,
-  Clock, Gallery, Video, Settings, Messages, …), for planning ports of the
-  KaiOS 3 repo's other-app patches. Copied from the eMMC backup's `system_a`
-  (`/system/b2g/webapps/`); every zip's SHA-256 matched the phone on
-  2026-12-23. `SHA256SUMS.txt` next to each.
-- `build/deploy/application.zip` — signed package (`META-INF/zigbert.rsa`,
-  `manifest.mf`, `.sf`), with its update manifest `build/deploy/m` and
-  `SHA256SUMS.txt`.
+- `app/` — the patched keyboard: the KaiOS 4.0 stock app plus our files ("How
+  the port is built" below).
+- `media/` — our scripts for the other apps, the timing logger and the Clock's
+  extra tone:
+
+  | File | Goes into |
+  |---|---|
+  | `tclhome_launcher.js`, `dial_debounce.js` | Launcher |
+  | `tclkeys_system.js`, `adb_screenshot_system.js` | System app |
+  | `callscreen_fix.js` | Call screen |
+  | `perf_log.js` | Gallery, Video |
+  | `sounds/nuclear.ogg` | Clock |
+
+- `tools/` — `install.sh` (install, check, back to stock), the builds
+  (`build_deploy.sh` for the keyboard, `build_apps.py` for the rest),
+  `adb_screenshot.py`, the dev server and the tests.
+- `build/` — the built packages. `clock/`, `gallery/`, `video/` and
+  `callscreen/` are in git; `deploy/` (the keyboard, signed), `launcher/` and
+  `system/` are gitignored, so build those first.
 - `build/rollback/` — stock keyboard packages for restoring the original.
+- `vendor/stock/` (gitignored: KaiOS's code) — this phone's stock apps, which
+  `build_apps.py` patches and `install.sh` checks the phone against. Copied from
+  the eMMC backup's `system_a` (`/system/b2g/webapps/`), except
+  `video-installed/`, which is KaiStore's newer copy; every zip's SHA-256
+  matched the phone on 2026-12-23. `SHA256SUMS.txt` next to each.
 - `deploy/fs_recover.js` — rollback to the stock keyboard.
 - `deploy/probe.js`, `deploy/vroot_list.js` — read-only diagnostics (privileged
   API probe, list of installed app vroots).
-- `tools/` — build, packaging, signing, the dev server and unit tests.
-- `docs/img/` — the animations in this README.
+- `profiles/predict.json` — the built-in prediction rules.
 - `profiles/100ms-cooldown.json` and `profiles/1s-cooldown.json` — reference
   profiles.
-- `profiles/predict.json` — example prediction rules (the built-in defaults).
+- `docs/img/` — the animations in this README.
 
 ## How the port is built
 
-Only the keyboard changes are carried over from the 3.1 build. Everything else
-is the KaiOS 4.0 stock keyboard.
+Two kinds of changes are carried over from the KaiOS 3.1 repo, each on top of
+this phone's own stock apps:
 
-**Added (copied from the 3.1 repo's `app/`):** `config.html`,
-`js/config.js`, `js/config_tabs.js`, `js/cache_refresh.js`,
+- **The other apps** (Launcher, System, Gallery, Video, Clock, Call screen)
+  aren't kept as source here. `tools/build_apps.py` applies exact-text edits to
+  the stock packages and adds the scripts from `media/`. Each edit must match
+  exactly once, so a different stock version stops the build. What each one
+  changes: "Home screen and phone keys" below.
+- **The keyboard** is kept as source in `app/`. The rest of this section is
+  about it.
+
+**Added (copied from the 3.1 repo's `app/`):** `js/cache_refresh.js`,
 `js/debounce_config.js`, `js/debounce_core.js`, `js/emoji_data.js`,
 `js/predict_config.js`, `js/predict_core.js`, `js/predict_rules.js`,
-`js/voice_config.js`, `js/voice_typing.js`, `sounds/silent.ogg`.
+`js/voice_config.js`, `sounds/silent.ogg`.
 
 **Copied, then changed for this phone:**
 
@@ -59,12 +192,17 @@ is the KaiOS 4.0 stock keyboard.
   without this the pink only shows to the right of the words.
 - `js/keypad_emoji.js`: 4.0 has no `#symbols-content` wrapper and renamed
   `isInSpellMode()` to `isSpellMode()`; different default shortcuts (below).
-- `js/helpkey_config.js` and `config.html`: a `homeKeys` flag that hides the
-  home screen arrow section; the "Load from URL" default points at this
-  repo's `profiles/predict.json` on GitHub (live once pushed).
+- `js/helpkey_config.js`, `config.html` and `js/config.js`: sections for the star key, the
+  Messages key, the home screen's right soft key and the startup carrier setup;
+  the "Load from URL" default points at this repo's `profiles/predict.json` on
+  GitHub.
+- `js/config_tabs.js`: the button that shows the rules JSON (KaiOS 4 always
+  showed the contents of the 3.1 page's `<details>`).
+- `js/voice_typing.js`: Call is left alone while 4.0's copy/paste menu is open.
 - `js/device_info.js`: this phone's file (the 3.1 repo keeps one per phone in
-  `devices/`). Every Keys-tab section needs a patched Launcher or System app,
-  which this phone doesn't have yet, so they are hidden. The Phone tab works
+  `devices/`). It says which keys the phone has, so the settings page hides
+  the sections for the others (quick dial key, hold OK, outside screen light).
+  The Keys tab needs the patched Launcher and System app. The Phone tab works
   through stock settings that KaiOS 4 still uses (checked in the stock apps):
   side menu `home.customization.sidemenu`, browser start page
   `browser.homepage.url`, `message.sent-sound.enabled` and
@@ -91,11 +229,12 @@ Compatibility checks against 4.0:
 ## Build
 
 ```sh
-make test                          # every Node test
-make build                         # -> build/deploy/application.zip + build/deploy/m
+make test                          # every test
+make build                         # keyboard -> build/deploy/application.zip + build/deploy/m
+make apps                          # the other apps -> build/<app>/ (needs vendor/stock/)
 ```
 
-The build puts `profiles/predict.json` (the only copy of the built-in rules)
+The keyboard build puts `profiles/predict.json` (the only copy of the built-in rules)
 into the packaged `js/predict_core.js`, and writes `files.json` (every file in
 the package) for the config page's **Refresh keyboard files** button.
 
@@ -417,8 +556,8 @@ user, and a 401 forgets the login.
 ## Settings page tabs
 
 `config.html` shows one tab at a time: **Typing** (debounce, Refresh keyboard
-files), **Rules**, **Voice**, **Shortcuts**, **Keys** (empty on this phone
-for now) and **Phone** (side menu, browser start page, message sent sound,
+files), **Rules**, **Voice**, **Shortcuts**, **Keys** (home screen
+arrows and right soft key, star key, Messages key) and **Phone** (side menu, browser start page, message sent sound,
 notification tone, startup carrier setup). `config.html#rules` (etc.) opens a
 given tab.
 
@@ -570,6 +709,14 @@ until a full reboot, patched or not. Always `adb reboot`.
 
 ## Rollback
 
-`build/rollback/` holds the stock keyboard packages, and `deploy/fs_recover.js`
-puts the stock keyboard vroot entry back (it renames the current entry to
-`keyboard.ours-<time>` and deletes nothing). Reboot afterwards.
+One app at a time: `tools/install.sh` with the "Back to stock" option from the
+table under "Install" (`tr` keyboard, `tt` System app, ...). It reboots.
+
+- **The screen stays blank or the home screen doesn't start:** adb should still work.
+  Put the last app you installed back with its option. For the System app
+  without the script: `adb root`, then
+  `adb shell touch /data/local/tclpatch/disable`, then `adb reboot`.
+- **Keyboard:** `tr` installs `build/rollback/kbstock-origin-keyboard.zip`, the
+  stock keyboard. `deploy/fs_recover.js` is an older way that puts the original
+  link back from a privileged page (it renames the current entry to
+  `keyboard.ours-<time>` and deletes nothing); reboot afterwards.
